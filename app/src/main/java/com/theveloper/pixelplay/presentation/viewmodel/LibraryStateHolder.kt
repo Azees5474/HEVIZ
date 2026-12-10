@@ -191,6 +191,7 @@ class LibraryStateHolder @Inject constructor(
 
     fun initialize(scope: CoroutineScope) {
         this.scope = scope
+        startObservingLibraryData()
         // Initial load of sort preferences
         scope.launch {
             val songSortKey = userPreferencesRepository.songsSortOptionFlow.first()

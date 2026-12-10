@@ -118,6 +118,10 @@ import com.theveloper.pixelplay.presentation.netease.dashboard.NeteaseDashboardV
 import com.theveloper.pixelplay.presentation.jellyfin.dashboard.JellyfinDashboardViewModel
 import com.theveloper.pixelplay.presentation.navidrome.dashboard.NavidromeDashboardViewModel
 import com.theveloper.pixelplay.presentation.qqmusic.dashboard.QqMusicDashboardViewModel
+import com.theveloper.pixelplay.presentation.components.DreamyHomeHeader
+import com.theveloper.pixelplay.presentation.components.DiscoverWeeklyHeroCard
+import com.theveloper.pixelplay.presentation.components.subcomps.DreamyGlassSongItem
+import com.theveloper.pixelplay.ui.theme.AuraSoftLilac
 import com.theveloper.pixelplay.presentation.components.DailyMixSection
 import com.theveloper.pixelplay.presentation.components.HomeGradientTopBar
 import com.theveloper.pixelplay.presentation.components.HomeOptionsBottomSheet
@@ -177,6 +181,7 @@ fun HomeScreen(
     }
     val statsViewModel: StatsViewModel = hiltViewModel()
     val settingsUiState by settingsViewModel.uiState.collectAsStateWithLifecycle()
+    val customUserName by accountsViewModel.userName.collectAsStateWithLifecycle()
     val isYouTubeLoggedIn by accountsViewModel.isYouTubeLoggedIn.collectAsStateWithLifecycle()
     val youTubeAccountAvatarUrl by accountsViewModel.youTubeAccountAvatarUrl.collectAsStateWithLifecycle()
     val settingsSyncState by accountsViewModel.youTubeSettingsSyncState.collectAsStateWithLifecycle()
@@ -197,10 +202,20 @@ fun HomeScreen(
     val selectedHomeMood = activeMoodFeed?.first
     val selectedMoodSongs = activeMoodFeed?.second.orEmpty()
     val homeMoodLabels = remember { listOf("Workout", "Feel good", "Energize", "Relax", "Romance") }
-    val moodFeedCache = remember {
-        mutableStateMapOf<String, List<Song>>().apply {
+    val moodFeedCache = remember { mutableStateMapOf<String, List<Song>>() }
+
+    // Load cached mood feeds asynchronously off the main thread to prevent UI freezing / ANRs
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             homeMoodLabels.forEach { mood ->
-                playerViewModel.cachedMoodMix(mood).takeIf(List<Song>::isNotEmpty)?.let { put(mood, it) }
+                val cached = playerViewModel.cachedMoodMix(mood)
+                if (cached.isNotEmpty()) {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                        if (!moodFeedCache.containsKey(mood)) {
+                            moodFeedCache[mood] = cached
+                        }
+                    }
+                }
             }
         }
     }
@@ -480,6 +495,12 @@ fun HomeScreen(
         playerViewModel.stablePlayerState.map { it.currentSong }
     }.collectAsStateWithLifecycle(initialValue = null)
 
+    val isPlaybackActive by remember(playerViewModel.stablePlayerState) {
+        playerViewModel.stablePlayerState
+            .map { it.isPlaying }
+            .distinctUntilChanged()
+    }.collectAsStateWithLifecycle(initialValue = false)
+
     // 3) Observe shuffle state for sync
     val isShuffleEnabled by remember(playerViewModel.stablePlayerState) {
         playerViewModel.stablePlayerState
@@ -550,39 +571,108 @@ fun HomeScreen(
     ) {
         Scaffold(
             modifier = Modifier.fillMaxSize(),
+            containerColor = Color.Transparent,
             topBar = {
-                HomeGradientTopBar(
-                    profileImageUrl = youTubeAccountAvatarUrl,
-                    isYouTubeMusicConnected = isYouTubeLoggedIn,
-                    onMoreOptionsClick = {},
-                    onTelegramClick = {
+                DreamyHomeHeader(
+                    userName = customUserName,
+                    avatarUrl = youTubeAccountAvatarUrl,
+                    selectedFilter = selectedHomeMood ?: "All",
+                    filterOptions = listOf("All", "New Release", "Trending", "Most played"),
+                    onFilterSelected = { filter ->
+                        if (filter == "All") {
+                            activeMoodFeed = null
+                        } else {
+                            activeMoodFeed = Pair(filter, emptyList())
+                        }
+                    },
+                    onSearchClick = {
+                        navController.navigateSafely(Screen.Search.route)
+                    },
+                    onNotificationClick = {
                         showProfileBottomSheet = true
                     },
-                    onProfileClick = {
+                    onAvatarClick = {
                         showProfileBottomSheet = true
-                    },
-                    onRefreshClick = {
-                        playerViewModel.forceUpdateDailyMix()
-                    },
-                    onMenuClick = {
-                        // onOpenSidebar() // Disabled
-                    },
-                    isScrolled = isScrolledPastThreshold.value
+                    }
                 )
             }
         ) { innerPadding ->
             LazyColumn(
                 state = listState,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(MaterialTheme.colorScheme.background),
+                modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     top = innerPadding.calculateTopPadding(),
                     bottom = paddingValuesParent.calculateBottomPadding()
                             + 38.dp + bottomPadding
                 ),
-                verticalArrangement = Arrangement.spacedBy(24.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // 1. Curated & Trending Hero Card
+                item(key = "discover_weekly_hero") {
+                    val heroArtwork = yourMixSongs.firstOrNull()?.albumArtUriString
+                        ?: trendingSongs.firstOrNull()?.albumArtUriString
+                    DiscoverWeeklyHeroCard(
+                        title = "Discover weekly",
+                        subtitle = "The original slow instrumental best paly lists.",
+                        isFavorite = false,
+                        artworkUrl = heroArtwork,
+                        onPlayClick = {
+                            if (yourMixSongs.isNotEmpty()) {
+                                playerViewModel.playSongs(yourMixSongs, yourMixSongs.first(), "Discover weekly")
+                            }
+                        },
+                        onFavoriteClick = {},
+                        onDownloadClick = {},
+                        onMoreClick = { showOptionsBottomSheet = true }
+                    )
+                }
+
+                // 2. Top daily playlists Header & Frosted Glass Items
+                item(key = "top_daily_playlists_header") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 20.dp, vertical = 2.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Top daily playlists",
+                            color = Color.White,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "See all",
+                            color = AuraSoftLilac.copy(alpha = 0.85f),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.clickable {
+                                navController.navigateSafely(Screen.Library.route)
+                            }
+                        )
+                    }
+                }
+
+                val topDailySongs = if (trendingSongs.isNotEmpty()) {
+                    trendingSongs.take(6)
+                } else if (yourMixSongs.isNotEmpty()) {
+                    yourMixSongs.take(6)
+                } else {
+                    dailyMixSongs.take(6)
+                }
+
+                items(topDailySongs, key = { "top_daily_${it.id}" }) { song ->
+                    DreamyGlassSongItem(
+                        song = song,
+                        isPlaying = song.id == currentSong?.id && isPlaybackActive,
+                        subtitleOverride = "By " + song.artist.ifBlank { "Unknown Artist" },
+                        modifier = Modifier.padding(horizontal = 20.dp),
+                        onClick = {
+                            playerViewModel.playSongs(topDailySongs, song, "Top daily playlists")
+                        }
+                    )
+                }
                 val enabledHomeSections = settingsUiState.homeSectionOrder
                     .filterNot { it in settingsUiState.hiddenHomeSections }
                     .let { configured ->
@@ -1348,24 +1438,22 @@ private fun YouTubeMusicHomeRow(
             return@Column
         }
 
-        val visibleSongs = songs.take(10)
+        val rowGroups = remember(songs, compactListStyle) {
+            val visibleSongs = songs.take(10)
+            if (compactListStyle) visibleSongs.chunked(4) else visibleSongs.map(::listOf)
+        }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            val rowGroups = if (compactListStyle) visibleSongs.chunked(4) else visibleSongs.map(::listOf)
             items(rowGroups, key = { group -> group.joinToString("|") { it.id } }) { group ->
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(
+                    modifier = Modifier.animateItem(),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
                 group.forEach { song ->
                 Card(
                     modifier = Modifier
-                        .animateItem(
-                            fadeInSpec = androidx.compose.animation.core.tween(260),
-                            fadeOutSpec = androidx.compose.animation.core.tween(180),
-                            placementSpec = androidx.compose.animation.core.spring(
-                                stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow,
-                            ),
-                        )
                         .width(if (compactListStyle) 330.dp else 164.dp)
                         .glassPanel(
                             shape = RoundedCornerShape(16.dp),

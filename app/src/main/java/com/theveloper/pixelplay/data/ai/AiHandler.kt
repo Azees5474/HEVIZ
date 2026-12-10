@@ -9,6 +9,7 @@ import com.theveloper.pixelplay.data.preferences.AiPreferencesRepository
 import com.theveloper.pixelplay.data.database.AiUsageDao
 import com.theveloper.pixelplay.data.database.AiUsageEntity
 import com.theveloper.pixelplay.di.AppScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -114,6 +115,7 @@ class AiHandler @Inject constructor(
                     )
                 }
             } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 throw com.theveloper.pixelplay.data.ai.provider.AiProviderSupport.createException(
                     providerName = provider.displayName,
                     statusCode = null,
@@ -128,6 +130,7 @@ class AiHandler @Inject constructor(
             val response = callWithModel(requestedModel)
             GenerationResult(response, requestedModel)
         } catch (e: Exception) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             val failure = com.theveloper.pixelplay.data.ai.provider.AiProviderSupport.wrapThrowable(
                 provider.displayName, e, requestedModel
             )
@@ -267,6 +270,7 @@ class AiHandler @Inject constructor(
                 cacheDao.insert(AiCacheEntity(promptHash = hash, responseJson = result.response, timestamp = System.currentTimeMillis()))
                 return result.response
             } catch (e: Exception) {
+                if (e is kotlinx.coroutines.CancellationException) throw e
                 // AI Optimization: Robust failover logic—if one provider fails, we log and try the next in the chain
                 val failure = com.theveloper.pixelplay.data.ai.provider.AiProviderSupport.wrapThrowable(provider.displayName, e)
                 Timber.tag("AiHandler").w(e, "Provider ${provider.name} failed: ${failure.message}")

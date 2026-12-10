@@ -1,7 +1,12 @@
 package com.theveloper.pixelplay.data.network.saavn
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
 import android.util.Log
 import com.theveloper.pixelplay.data.model.Song
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -19,7 +24,8 @@ import javax.inject.Singleton
 
 @Singleton
 class JioSaavnEngine @Inject constructor(
-    private val okHttpClient: OkHttpClient
+    private val okHttpClient: OkHttpClient,
+    @ApplicationContext private val context: Context
 ) {
     companion object {
         private const val TAG = "JioSaavnEngine"
@@ -34,10 +40,11 @@ class JioSaavnEngine @Inject constructor(
     private val streamCache = ConcurrentHashMap<String, String>()
 
     /** Resolve a known Saavn item by its provider ID; never substitute a same-title result. */
-    suspend fun resolveStreamById(songId: String): String? = withContext(Dispatchers.IO) {
+    suspend fun resolveStreamById(songId: String, forDownload: Boolean = false): String? = withContext(Dispatchers.IO) {
         val cleanId = songId.removePrefix("saavn_").removePrefix("saavn://").trim()
         if (cleanId.isBlank()) return@withContext null
-        val cacheKey = "id:$cleanId"
+        val lowBandwidth = !forDownload && isLowBandwidth()
+        val cacheKey = if (lowBandwidth) "low:$cleanId" else "id:$cleanId"
         streamCache[cacheKey]?.let { return@withContext it }
         runCatching {
             val encodedId = URLEncoder.encode(cleanId, StandardCharsets.UTF_8.name())
@@ -50,7 +57,7 @@ class JioSaavnEngine @Inject constructor(
                 val root = JSONObject(response.body?.string().orEmpty())
                 val item = root.optJSONObject(cleanId)
                     ?: root.keys().asSequence().mapNotNull(root::optJSONObject).firstOrNull()
-                item?.let(::nativeStreamUrl)
+                item?.let { nativeStreamUrl(it, lowBandwidth) }
             }
         }.getOrNull()?.takeIf(String::isNotBlank)?.also { streamCache[cacheKey] = it }
     }
@@ -66,7 +73,7 @@ class JioSaavnEngine @Inject constructor(
 
         fetchNativeSearchResults(cleanQuery, 3)
             ?.optJSONObject(0)
-            ?.let(::nativeStreamUrl)
+            ?.let { nativeStreamUrl(it) }
             ?.takeIf(String::isNotBlank)
             ?.let { streamUrl ->
                 streamCache[cleanQuery] = streamUrl
@@ -276,7 +283,16 @@ class JioSaavnEngine @Inject constructor(
         )
     }
 
-    private fun nativeStreamUrl(item: JSONObject): String? = runCatching {
+    private fun isLowBandwidth(): Boolean {
+        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        val congested = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_CONGESTED)
+        return congested || capabilities.linkDownstreamBandwidthKbps in 1 until 3_000
+    }
+
+    private fun nativeStreamUrl(item: JSONObject, lowBandwidth: Boolean = false): String? = runCatching {
         val encryptedUrl = item.optString("encrypted_media_url")
         if (encryptedUrl.isBlank()) return@runCatching null
         val cipher = Cipher.getInstance("DES/ECB/PKCS5Padding")
@@ -288,6 +304,7 @@ class JioSaavnEngine @Inject constructor(
             cipher.doFinal(Base64.getDecoder().decode(encryptedUrl)),
             StandardCharsets.UTF_8,
         )
+        if (lowBandwidth) return@runCatching decrypted
         if (item.optString("320kbps").equals("true", ignoreCase = true)) {
             decrypted.replace("_96.mp4", "_320.mp4")
         } else {
@@ -305,5 +322,6 @@ class JioSaavnEngine @Inject constructor(
         val cleanId = normalized.removePrefix("saavn_").removePrefix("saavn://")
         streamCache.remove(normalized)
         streamCache.remove("id:$cleanId")
+        streamCache.remove("low:$cleanId")
     }
 }

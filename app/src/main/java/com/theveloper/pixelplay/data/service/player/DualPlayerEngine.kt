@@ -190,15 +190,15 @@ internal fun loadControlBufferProfileFor(isLowRamDevice: Boolean): LoadControlBu
         LoadControlBufferProfile(
             minBufferMs = 15_000,
             maxBufferMs = 30_000,
-            bufferForPlaybackMs = 1_000,
-            bufferForPlaybackAfterRebufferMs = 5_000
+            bufferForPlaybackMs = 650,
+            bufferForPlaybackAfterRebufferMs = 2_500
         )
     } else {
         LoadControlBufferProfile(
             minBufferMs = 30_000,
             maxBufferMs = 60_000,
-            bufferForPlaybackMs = 1_000,
-            bufferForPlaybackAfterRebufferMs = 5_000
+            bufferForPlaybackMs = 650,
+            bufferForPlaybackAfterRebufferMs = 2_500
         )
     }
 }
@@ -1261,9 +1261,10 @@ class DualPlayerEngine @Inject constructor(
                 val uri = dataSpec.uri
                 val scheme = uri.scheme
                 val uriString = uri.toString()
-                if (scheme in CLOUD_PROXY_SCHEMES || uriString.startsWith("yt_") || uriString.startsWith("yt://")) {
-                    cachedResolvedUri(uriString)?.let { return dataSpec.buildUpon().setUri(it).build() }
-                    if (scheme == "yt" || scheme == "saavn" || uriString.startsWith("yt_") || uriString.startsWith("yt://") || uriString.startsWith("saavn_") || uriString.startsWith("saavn://")) {
+                val isOnlineMusic = scheme == "yt" || scheme == "saavn" ||
+                    uriString.startsWith("yt_") || uriString.startsWith("saavn_")
+                if (scheme in CLOUD_PROXY_SCHEMES || isOnlineMusic) {
+                    if (isOnlineMusic) {
                         val cleanId = when {
                             uriString.startsWith("yt://") -> uriString.removePrefix("yt://")
                             uriString.startsWith("yt_") -> uriString.removePrefix("yt_")
@@ -1274,25 +1275,14 @@ class DualPlayerEngine @Inject constructor(
 
                         // Check instant offline playback cache first
                         val localAudioCache = playbackRecentCacheManager.getCachedAudioFile(cleanId)
-                        if (localAudioCache != null && localAudioCache.exists() && localAudioCache.length() > 10_000L) {
+                        if (localAudioCache != null) {
                             Timber.tag("DualPlayerEngine").d("resolveDataSpec: Serving from local recent cache for %s", cleanId)
                             val localUri = Uri.fromFile(localAudioCache)
-                            resolvedUriCache.put(uriString, CachedResolvedUri(localUri, Long.MAX_VALUE))
                             return dataSpec.buildUpon().setUri(localUri).build()
                         }
-                        val snapshot = queueSnapshot
-                        val isSaavn = uriString.startsWith("saavn")
-                        val expectedMediaId = if (isSaavn) "saavn_$cleanId" else "yt_$cleanId"
-                        var matchedItem = snapshot.firstOrNull { it.mediaId == expectedMediaId }
-                        if (matchedItem == null && ::playerA.isInitialized) {
-                            val currentItem = playerA.currentMediaItem
-                            if (currentItem != null && currentItem.mediaId == expectedMediaId) {
-                                matchedItem = currentItem
-                            }
-                        }
-                        val title = matchedItem?.mediaMetadata?.title?.toString().orEmpty()
-                        val artist = matchedItem?.mediaMetadata?.artist?.toString().orEmpty()
-                        val directUrl = onlineMusicRepository.resolvePlaybackUrlSync(cleanId, title, artist, isSaavn)
+                        cachedResolvedUri(uriString)?.let { return dataSpec.buildUpon().setUri(it).build() }
+                        val isSaavn = scheme == "saavn" || uriString.startsWith("saavn_")
+                        val directUrl = onlineMusicRepository.resolvePlaybackUrlSync(cleanId, isSaavn)
                         if (!directUrl.isNullOrBlank()) {
                             val resolvedUri = Uri.parse(directUrl)
                             cacheResolvedUri(uriString, resolvedUri)
@@ -1306,6 +1296,9 @@ class DualPlayerEngine @Inject constructor(
                             Timber.tag("DualPlayerEngine").d("resolveDataSpec: Resolved online stream dynamically for %s", cleanId)
                             return dataSpec.buildUpon().setUri(resolvedUri).build()
                         }
+                    }
+                    if (!isOnlineMusic) {
+                        cachedResolvedUri(uriString)?.let { return dataSpec.buildUpon().setUri(it).build() }
                     }
                     Timber.tag("DualPlayerEngine").d("resolveDataSpec: Cache MISS for %s — using original URI", scheme)
                 }

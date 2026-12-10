@@ -14,6 +14,7 @@ class UserProfileDigestGenerator @Inject constructor(
     private val statsRepository: PlaybackStatsRepository,
     private val playlistDao: LocalPlaylistDao,
     private val preferencesRepo: com.theveloper.pixelplay.data.preferences.AiPreferencesRepository,
+    private val userPreferencesRepository: com.theveloper.pixelplay.data.preferences.UserPreferencesRepository,
 ) {
     private val SAFE_TARGET_CHAR_LIMIT = 4000
     private val MAX_TARGET_CHAR_LIMIT = 32000
@@ -40,6 +41,10 @@ class UserProfileDigestGenerator @Inject constructor(
 
         sb.append("STATS: plays=${summary.totalPlayCount}, uniq=${summary.uniqueSongs}\n")
         sb.append("GENRES: ${summary.topGenres.take(3).joinToString(",") { it.genre }}\n")
+        val preferredLangs = userPreferencesRepository.preferredLanguagesFlow.first()
+        if (preferredLangs.isNotEmpty()) {
+            sb.append("LANGS: ${preferredLangs.joinToString(",")}\n")
+        }
         sb.append("ARTISTS: ${summary.topArtists.take(5).joinToString(",") { it.artist }}\n")
 
         summary.dayListeningDistribution?.let { dist ->

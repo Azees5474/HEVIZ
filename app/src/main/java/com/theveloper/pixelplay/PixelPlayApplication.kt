@@ -130,6 +130,7 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
         ProcessLifecycleOwner.get().lifecycle.addObserver(appLifecycleObserver)
         UpdateCheckWorker.schedule(this)
         advancedPerformanceDiagnosticsController.get().start(startupScope)
+        com.theveloper.pixelplay.data.diagnostics.AnrWatchdog.install()
 
         startupScope.launch {
             AlbumArtUtils.migrateLegacyCacheLocation(this@PixelPlayApplication)

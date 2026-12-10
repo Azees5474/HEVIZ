@@ -16,18 +16,6 @@ enum class LibraryTabId(
     @StringRes val labelRes: Int,
     val sortOptions: List<SortOption>
 ) {
-    Downloads(
-        stableKey = "DOWNLOADS",
-        label = "DOWNLOADS",
-        labelRes = R.string.library_tab_downloads,
-        sortOptions = emptyList()
-    ),
-    Cached(
-        stableKey = "CACHED",
-        label = "CACHED",
-        labelRes = R.string.library_tab_cached,
-        sortOptions = emptyList()
-    ),
     Songs(
         stableKey = "SONGS",
         label = "SONGS",
@@ -108,6 +96,18 @@ enum class LibraryTabId(
             SortOption.LikedSongDateLiked,
             SortOption.LikedSongDateLikedAsc
         )
+    ),
+    Downloads(
+        stableKey = "DOWNLOADS",
+        label = "DOWNLOADS",
+        labelRes = R.string.library_tab_downloads,
+        sortOptions = emptyList()
+    ),
+    Cached(
+        stableKey = "CACHED",
+        label = "CACHED",
+        labelRes = R.string.library_tab_cached,
+        sortOptions = emptyList()
     );
 
     companion object {
@@ -123,11 +123,10 @@ internal fun decodeLibraryTabOrder(orderJson: String?): List<LibraryTabId> {
     } ?: emptyList()
 
     val ordered = LinkedHashSet<LibraryTabId>()
-    ordered.add(LibraryTabId.Downloads)
-    ordered.add(LibraryTabId.Cached)
-    storedKeys.mapNotNull { LibraryTabId.fromStableKey(it) }
-        .filterNot { it == LibraryTabId.Downloads || it == LibraryTabId.Cached }
-        .forEach { ordered.add(it) }
+    if (storedKeys.isNotEmpty()) {
+        storedKeys.mapNotNull { LibraryTabId.fromStableKey(it) }
+            .forEach { ordered.add(it) }
+    }
     LibraryTabId.defaultOrder.forEach { ordered.add(it) }
     return ordered.toList()
 }

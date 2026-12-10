@@ -1,5 +1,7 @@
 package com.theveloper.pixelplay.data.preferences
 
+import com.theveloper.pixelplay.R
+
 import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.core.handlers.ReplaceFileCorruptionHandler
@@ -211,6 +213,21 @@ enum class NotificationPlayerAction(val displayName: String) {
     }
 }
 
+enum class PlayerCustomAction(val displayName: String, val description: String, val iconRes: Int) {
+    ADD_TO_PLAYLIST("Add to Playlist", "Quickly save song to your playlists", R.drawable.rounded_playlist_add_24),
+    QUEUE("Queue List", "View and reorder the upcoming queue", R.drawable.rounded_queue_music_24),
+    SHUFFLE("Shuffle", "Toggle shuffle playback on or off", R.drawable.rounded_shuffle_24),
+    REPEAT("Repeat Mode", "Cycle repeat off, repeat all, and repeat one", R.drawable.rounded_repeat_24),
+    FAVORITE("Favorite", "Add or remove from Liked Songs", R.drawable.rounded_favorite_24),
+    SLEEP_TIMER("Sleep Timer", "Set a sleep timer to pause playback", R.drawable.rounded_timer_24),
+    MORE_OPTIONS("More Options", "Open the complete song options menu", R.drawable.rounded_more_vert_24);
+
+    companion object {
+        fun fromName(value: String?, fallback: PlayerCustomAction = ADD_TO_PLAYLIST): PlayerCustomAction =
+            entries.firstOrNull { it.name.equals(value, ignoreCase = true) } ?: fallback
+    }
+}
+
 data class AdvancedPerformanceDiagnosticsSettings(
     val enabled: Boolean,
     val sessionStartedEpochMs: Long?,
@@ -251,6 +268,8 @@ class UserPreferencesRepository @Inject constructor(
         val USER_PLAYLISTS = stringPreferencesKey("user_playlists_json_v1")
         val PLAYLIST_SONG_ORDER_MODES = stringPreferencesKey("playlist_song_order_modes")
         val USER_REGION = stringPreferencesKey("user_region")
+        val USER_NAME = stringPreferencesKey("user_name")
+        val PREFERRED_LANGUAGES = stringSetPreferencesKey("preferred_languages")
 
         // Sort options
         val SONGS_SORT_OPTION = stringPreferencesKey("songs_sort_option")
@@ -309,6 +328,7 @@ class UserPreferencesRepository @Inject constructor(
         val PERSISTENT_SHUFFLE_ENABLED = booleanPreferencesKey("persistent_shuffle_enabled")
         val NOTIFICATION_ACTION_ONE = stringPreferencesKey("notification_action_one")
         val NOTIFICATION_ACTION_TWO = stringPreferencesKey("notification_action_two")
+        val PLAYER_CUSTOM_ACTION = stringPreferencesKey("player_custom_action_v2")
         val DISABLE_CAST_AUTOPLAY = booleanPreferencesKey("disable_cast_autoplay")
         val RESUME_ON_HEADSET_RECONNECT = booleanPreferencesKey("resume_on_headset_reconnect")
         val SHOW_QUEUE_HISTORY = booleanPreferencesKey("show_queue_history")
@@ -506,6 +526,21 @@ class UserPreferencesRepository @Inject constructor(
         dataStore.edit { it[PreferencesKeys.USER_REGION] = region }
     }
 
+    val userNameFlow: Flow<String> = pref { it[PreferencesKeys.USER_NAME] ?: "Adrian Alex" }
+
+    suspend fun setUserName(name: String) {
+        val sanitized = name.trim().ifBlank { "Adrian Alex" }
+        dataStore.edit { it[PreferencesKeys.USER_NAME] = sanitized }
+    }
+
+    val preferredLanguagesFlow: Flow<Set<String>> = pref {
+        it[PreferencesKeys.PREFERRED_LANGUAGES] ?: setOf("English")
+    }
+
+    suspend fun setPreferredLanguages(languages: Set<String>) {
+        dataStore.edit { it[PreferencesKeys.PREFERRED_LANGUAGES] = languages.take(3).toSet() }
+    }
+
     val initialSetupDoneFlow: Flow<Boolean> =
         pref { it[PreferencesKeys.INITIAL_SETUP_DONE] ?: false }
 
@@ -563,6 +598,17 @@ class UserPreferencesRepository @Inject constructor(
 
     suspend fun setNotificationActionTwo(action: NotificationPlayerAction) {
         dataStore.edit { it[PreferencesKeys.NOTIFICATION_ACTION_TWO] = action.name }
+    }
+
+    val playerCustomActionFlow: Flow<PlayerCustomAction> = pref {
+        PlayerCustomAction.fromName(
+            it[PreferencesKeys.PLAYER_CUSTOM_ACTION],
+            PlayerCustomAction.ADD_TO_PLAYLIST
+        )
+    }
+
+    suspend fun setPlayerCustomAction(action: PlayerCustomAction) {
+        dataStore.edit { it[PreferencesKeys.PLAYER_CUSTOM_ACTION] = action.name }
     }
 
     val isCrossfadeEnabledFlow: Flow<Boolean> =
@@ -1396,7 +1442,7 @@ suspend fun markDirectoryRulesVersionApplied(version: Int) {
             it[PreferencesKeys.APP_UI_STYLE]?.let(AppUiStyle::fromName) ?: when {
                 it[PreferencesKeys.FULL_APP_IMMERSIVE_ENABLED] == true -> AppUiStyle.IMMERSIVE
                 it[PreferencesKeys.IMMERSIVE_ARTWORK_ENABLED] == true -> AppUiStyle.GESTURE
-                else -> AppUiStyle.MATERIAL
+                else -> AppUiStyle.LIQUID
             }
         }
 

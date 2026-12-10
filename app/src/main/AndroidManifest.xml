@@ -49,6 +49,7 @@
 
     <application
         android:name=".PixelPlayApplication"
+        android:hardwareAccelerated="true"
         android:allowBackup="false"
         android:hasFragileUserData="false"
         android:enableOnBackInvokedCallback="true"

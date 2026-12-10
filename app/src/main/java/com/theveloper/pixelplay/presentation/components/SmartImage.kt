@@ -37,6 +37,7 @@ import coil.size.Size // Import Coil's Size
 import coil.compose.SubcomposeAsyncImage
 import coil.compose.SubcomposeAsyncImageContent
 import com.theveloper.pixelplay.R
+import com.theveloper.pixelplay.presentation.components.art.ProceduralArtCover
 
 val SmartImageCompactListTargetSize = Size(192, 192)
 val SmartImageListTargetSize = Size(320, 320)
@@ -54,7 +55,7 @@ fun SmartImage(
     crossfadeDurationMillis: Int = 300,
     useDiskCache: Boolean = true,
     useMemoryCache: Boolean = true,
-    allowHardware: Boolean = false,
+    allowHardware: Boolean = true,
     targetSize: Size = DefaultSmartImageSize,
     colorFilter: ColorFilter? = null,
     alpha: Float = 1f,
@@ -265,18 +266,26 @@ private fun Placeholder(
     iconColor: Color,
     alpha: Float,
 ) {
-    Box(
-        modifier = modifier
-            .alpha(alpha)
-            .background(containerColor),
-        contentAlignment = Alignment.Center
-    ) {
-        Image(
-            painter = painterResource(drawableResId),
-            contentDescription = contentDescription,
-            colorFilter = ColorFilter.tint(iconColor),
-            modifier = Modifier.size(32.dp),
-            contentScale = ContentScale.Fit
+    if (!contentDescription.isNullOrBlank()) {
+        ProceduralArtCover(
+            title = contentDescription,
+            modifier = modifier.alpha(alpha),
+            showVinylGrooves = true
         )
+    } else {
+        Box(
+            modifier = modifier
+                .alpha(alpha)
+                .background(containerColor),
+            contentAlignment = Alignment.Center
+        ) {
+            Image(
+                painter = painterResource(drawableResId),
+                contentDescription = contentDescription,
+                colorFilter = ColorFilter.tint(iconColor),
+                modifier = Modifier.size(32.dp),
+                contentScale = ContentScale.Fit
+            )
+        }
     }
 }

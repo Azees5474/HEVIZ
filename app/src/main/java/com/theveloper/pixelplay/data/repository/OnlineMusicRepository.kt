@@ -403,7 +403,7 @@ suspend fun getFastPersonalizedDiscovery(interestLabels: List<String>): List<Son
             }
             song.id.startsWith("saavn_") || song.contentUriString.startsWith("saavn://") -> {
                 saavnEngine.invalidateCache(song.id)
-                saavnEngine.resolveStreamById(song.id)
+                saavnEngine.resolveStreamById(song.id, forDownload = true)
             }
             else -> resolvePlaybackUrl(song)
         }
@@ -443,9 +443,13 @@ suspend fun getFastPersonalizedDiscovery(interestLabels: List<String>): List<Son
         }
     }
 
-    fun resolvePlaybackUrlSync(videoId: String, title: String, artist: String, isSaavn: Boolean): String? {
+    fun resolvePlaybackUrlSync(videoId: String, isSaavn: Boolean): String? {
         if (isSaavn) {
-            return kotlinx.coroutines.runBlocking(Dispatchers.IO) { saavnEngine.resolveStreamById(videoId) }
+            return kotlinx.coroutines.runBlocking(Dispatchers.IO) {
+                kotlinx.coroutines.withTimeoutOrNull(10_000L) {
+                    saavnEngine.resolveStreamById(videoId)
+                }
+            }
         }
 
         // A non-Saavn item reaching this path carries an exact YouTube video ID. Preserve that

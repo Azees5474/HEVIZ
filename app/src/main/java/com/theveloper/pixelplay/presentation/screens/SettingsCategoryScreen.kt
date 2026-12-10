@@ -181,6 +181,7 @@ import com.theveloper.pixelplay.data.preferences.LibraryNavigationMode
 import com.theveloper.pixelplay.data.preferences.NavBarStyle
 import com.theveloper.pixelplay.data.preferences.ThemePreference
 import com.theveloper.pixelplay.data.preferences.NotificationPlayerAction
+import com.theveloper.pixelplay.data.preferences.PlayerCustomAction
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.model.LyricsSourcePreference
 import com.theveloper.pixelplay.presentation.components.CollapsibleCommonTopBar
@@ -1142,6 +1143,24 @@ fun SettingsCategoryScreen(
                                     checked = dynamicIslandEnabled,
                                     onCheckedChange = settingsViewModel::setDynamicIslandEnabled,
                                     leadingIcon = { Icon(Icons.Outlined.PlayCircle, null, tint = MaterialTheme.colorScheme.secondary) }
+                                )
+                            }
+                            SettingsSubsection(title = "Player screen controls") {
+                                val playerAction by settingsViewModel.playerCustomAction.collectAsStateWithLifecycle()
+                                val playerActionOptions = PlayerCustomAction.entries.associate {
+                                    it.name to it.displayName
+                                }
+                                ThemeSelectorItem(
+                                    label = "Custom action button",
+                                    description = "Action performed by the customizable button in the player controls (${playerAction.displayName})",
+                                    options = playerActionOptions,
+                                    selectedKey = playerAction.name,
+                                    onSelectionChanged = { selected ->
+                                        settingsViewModel.setPlayerCustomAction(
+                                            PlayerCustomAction.fromName(selected, PlayerCustomAction.ADD_TO_PLAYLIST)
+                                        )
+                                    },
+                                    leadingIcon = { Icon(painterResource(playerAction.iconRes), null, tint = MaterialTheme.colorScheme.secondary) }
                                 )
                             }
                             SettingsSubsection(title = "Notification player controls") {

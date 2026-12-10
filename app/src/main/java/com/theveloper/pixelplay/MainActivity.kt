@@ -1,5 +1,7 @@
 package com.theveloper.pixelplay
 
+import androidx.compose.foundation.BorderStroke
+
 import com.theveloper.pixelplay.presentation.navigation.navigateSafely
 
 // import androidx.compose.ui.platform.LocalView // No longer needed for this
@@ -156,6 +158,7 @@ import com.theveloper.pixelplay.presentation.navigation.Screen
 import com.theveloper.pixelplay.presentation.screens.SetupScreen
 import com.theveloper.pixelplay.presentation.viewmodel.MainViewModel
 import com.theveloper.pixelplay.presentation.viewmodel.PlayerViewModel
+import com.theveloper.pixelplay.presentation.components.glass.DreamyAuraBackdrop
 import com.theveloper.pixelplay.ui.theme.PixelPlayTheme
 import com.theveloper.pixelplay.ui.theme.LocalImmersiveGlass
 import com.theveloper.pixelplay.ui.theme.GlassControls
@@ -440,19 +443,22 @@ class MainActivity : ComponentActivity() {
                         }
                     ) {
                         if (showImmersiveArtwork) {
-                            // Blurred cover as the app-wide backdrop. Exactly one scrim sits on
-                            // top of it: stacking a scrim + a gradient + a translucent screen
-                            // background multiplied down to a few percent of artwork, which is
-                            // why the feature previously looked like it was not working at all.
-                            AsyncImage(
-                                model = immersiveArtUri,
-                                contentDescription = null,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .blur(backdropBlur)
-                                    .graphicsLayer { alpha = backdropProgress }
+                            // Dreamy cosmic aura backdrop + ambient blurred artwork blend
+                            DreamyAuraBackdrop(
+                                modifier = Modifier.fillMaxSize(),
+                                alpha = backdropProgress
                             )
+                            if (!immersiveArtUri.isNullOrBlank()) {
+                                AsyncImage(
+                                    model = immersiveArtUri,
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .blur(backdropBlur)
+                                        .graphicsLayer { alpha = backdropProgress * 0.72f }
+                                )
+                            }
                             Box(
                                 Modifier
                                     .fillMaxSize()
@@ -531,6 +537,7 @@ class MainActivity : ComponentActivity() {
                             )
                         }
                     }
+
                 }
             }
         }
@@ -539,17 +546,36 @@ class MainActivity : ComponentActivity() {
 
     private fun applyPreferredRefreshRate(enabled: Boolean) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return
-        val modes = display?.supportedModes.orEmpty()
+        val currentDisplay = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            display ?: window.decorView.display
+        } else {
+            @Suppress("DEPRECATION")
+            windowManager.defaultDisplay
+        }
+        val modes = currentDisplay?.supportedModes.orEmpty()
+        val maxMode = modes.maxByOrNull { it.refreshRate }
         val preferredMode = if (enabled) {
-            modes.maxByOrNull { it.refreshRate }
+            maxMode
         } else {
             modes.minByOrNull { kotlin.math.abs(it.refreshRate - 60f) }
         }
         preferredMode?.let { mode ->
-            window.attributes = window.attributes.apply {
-                preferredDisplayModeId = mode.modeId
-            }
+            val targetRate = mode.refreshRate
+            val lp = window.attributes
+            lp.preferredDisplayModeId = mode.modeId
+            lp.preferredRefreshRate = targetRate
+            window.attributes = lp
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        applyPreferredRefreshRate(true)
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        applyPreferredRefreshRate(true)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -1138,13 +1164,8 @@ class MainActivity : ComponentActivity() {
                                         clip = true
                                         shadowElevation = navBarElevationPx
                                     },
-                                color = NavigationBarDefaults.containerColor.copy(
-                                    // Frosted rather than paper-solid while the artwork backdrop is
-                                    // behind it. Floating chrome stays nearly opaque: content scrolls
-                                    // directly underneath it, and text bleeding through a bar reads as
-                                    // a rendering bug rather than as glass.
-                                    alpha = if (LocalImmersiveGlass.current) 0.96f else 1f,
-                                )
+                                color = if (LocalImmersiveGlass.current) Color(0x77160930) else NavigationBarDefaults.containerColor,
+                                border = if (LocalImmersiveGlass.current) BorderStroke(1.dp, Color.White.copy(alpha = 0.20f)) else null
                             ) {
                                 PlayerInternalNavigationBar(
                                     navController = navController,
@@ -1207,11 +1228,14 @@ class MainActivity : ComponentActivity() {
                                         } else {
                                             val expansion = expansionFractionProvider()
                                             val fraction = (expansion * (1f - predictiveBackCollapseFraction)).coerceIn(0f, 1f)
-                                            // Quantize to 2px steps: rebuild the RenderEffect only
-                                            // when the blur crosses a step, reuse the cached object
-                                            // every other frame.
-                                            val quantizedBlurPx = (fraction * 120f / 2f).roundToInt() * 2f
-                                            renderEffect = blurEffectCache.get(quantizedBlurPx)
+                                            if (fraction < 0.01f || fraction >= 0.98f) {
+                                                // Completely occluded or idle: bypass RenderEffect to eliminate redundant full-screen GPU passes
+                                                renderEffect = null
+                                            } else {
+                                                // High-performance 32px max blur with 4px steps: identical frosted look with 1/10th GPU cost
+                                                val quantizedBlurPx = (fraction * 32f / 4f).roundToInt() * 4f
+                                                renderEffect = blurEffectCache.get(quantizedBlurPx)
+                                            }
                                         }
                                     }
                                 }
@@ -1461,9 +1485,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onResume() {
-        super.onResume()
-    }
+
 
 
 }

@@ -1,12 +1,16 @@
 ﻿package com.theveloper.pixelplay.data.cache
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
+import android.os.Build
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.repository.OnlineMusicRepository
 import com.theveloper.pixelplay.di.AppScope
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -111,7 +115,7 @@ class PlaybackRecentCacheManager @Inject constructor(
                 // If not downloaded yet and is online song, start caching audio in background
                 val isOnline = song.id.startsWith("yt_") || song.contentUriString.startsWith("yt") ||
                         song.id.startsWith("saavn_") || song.contentUriString.startsWith("saavn")
-                if (!isAlreadyLocal && isOnline) {
+                if (!isAlreadyLocal && isOnline && canDownloadInBackground()) {
                     cacheAudioStream(song)
                 }
 
@@ -123,17 +127,25 @@ class PlaybackRecentCacheManager @Inject constructor(
         }
     }
 
+    private fun canDownloadInBackground(): Boolean {
+        val manager = context.getSystemService(ConnectivityManager::class.java) ?: return false
+        val network = manager.activeNetwork ?: return false
+        val capabilities = manager.getNetworkCapabilities(network) ?: return false
+        val congested = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P &&
+            !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_CONGESTED)
+        return !congested && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED) &&
+            capabilities.linkDownstreamBandwidthKbps >= 3_000
+    }
+
     private fun cacheAudioStream(song: Song) {
         val cleanId = cleanSongId(song.id)
-        if (activeDownloadJobs[cleanId]?.isActive == true) return
-
-        val job = appScope.launch(Dispatchers.IO) {
+        val job = appScope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+            val tempFile = File(cacheDir, "$cleanId.m4a.tmp")
             try {
                 val targetFile = File(cacheDir, "$cleanId.m4a")
                 if (targetFile.exists() && targetFile.length() > 10_000L) return@launch
 
-                val streamUrl = onlineMusicRepository.resolveFreshDownloadUrl(song)
-                    ?: onlineMusicRepository.resolvePlaybackUrl(song)
+                val streamUrl = onlineMusicRepository.resolvePlaybackUrl(song)
 
                 if (!streamUrl.isNullOrBlank()) {
                     val request = Request.Builder()
@@ -142,39 +154,37 @@ class PlaybackRecentCacheManager @Inject constructor(
                         .header("Referer", "https://music.youtube.com/")
                         .build()
 
-                    val response = okHttpClient.newCall(request).execute()
-                    if (response.isSuccessful) {
-                        val body = response.body
-                        if (body != null) {
-                            val tempFile = File(cacheDir, "$cleanId.m4a.tmp")
-                            FileOutputStream(tempFile).use { output ->
-                                body.byteStream().copyTo(output)
-                            }
-                            if (tempFile.exists() && tempFile.length() > 10_000L) {
-                                if (targetFile.exists()) targetFile.delete()
-                                tempFile.renameTo(targetFile)
-                                // Update song in cache with local path
-                                _cachedSongs.update { list ->
-                                    list.map { item ->
-                                        if (canonicalKey(item) == canonicalKey(song)) {
-                                            item.copy(path = targetFile.absolutePath, contentUriString = targetFile.absolutePath)
-                                        } else item
-                                    }
-                                }
-                                persistCache()
-                                pruneOldFiles()
-                                Timber.tag(TAG).d("Successfully cached audio for %s to %s", song.title, targetFile.absolutePath)
+                    okHttpClient.newCall(request).execute().use { response ->
+                        if (!response.isSuccessful) return@use
+                        val body = response.body ?: return@use
+                        FileOutputStream(tempFile).use { output ->
+                            body.byteStream().copyTo(output)
+                        }
+                        if (tempFile.length() <= 10_000L || !tempFile.renameTo(targetFile)) return@use
+                        _cachedSongs.update { list ->
+                            list.map { item ->
+                                if (canonicalKey(item) == canonicalKey(song)) {
+                                    item.copy(path = targetFile.absolutePath, contentUriString = targetFile.absolutePath)
+                                } else item
                             }
                         }
+                        persistCache()
+                        pruneOldFiles()
+                        Timber.tag(TAG).d("Successfully cached audio for %s to %s", song.title, targetFile.absolutePath)
                     }
                 }
             } catch (e: Exception) {
                 Timber.tag(TAG).w(e, "Failed to cache audio stream for %s", song.id)
             } finally {
+                tempFile.delete()
                 activeDownloadJobs.remove(cleanId)
             }
         }
-        activeDownloadJobs[cleanId] = job
+        if (activeDownloadJobs.putIfAbsent(cleanId, job) == null) {
+            job.start()
+        } else {
+            job.cancel()
+        }
     }
 
     private fun pruneOldFiles() {
@@ -182,9 +192,7 @@ class PlaybackRecentCacheManager @Inject constructor(
         val files = cacheDir.listFiles() ?: return
         for (file in files) {
             val name = file.name
-            if (name.endsWith(".tmp")) {
-                file.delete()
-            } else if (name.endsWith(".m4a")) {
+            if (name.endsWith(".m4a")) {
                 val cleanId = name.removeSuffix(".m4a")
                 if (cleanId !in keepCleanIds) {
                     file.delete()

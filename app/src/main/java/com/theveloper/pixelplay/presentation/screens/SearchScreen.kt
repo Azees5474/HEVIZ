@@ -1335,7 +1335,7 @@ fun SearchResultsList(
             } else {
                 listOf(song)
             }
-            playerViewModel.showAndPlaySong(song, playbackQueue, searchQueueName)
+            playerViewModel.playSongWithRadio(song, playbackQueue, searchQueueName)
             onItemSelected()
         }
     }

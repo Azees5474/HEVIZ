@@ -63,6 +63,7 @@ import com.theveloper.pixelplay.data.spotify.SpotifyAccountRepository
 import com.theveloper.pixelplay.data.spotify.SpotifyRemotePlaylist
 import com.theveloper.pixelplay.data.preferences.SongIdentityMode
 import com.theveloper.pixelplay.data.preferences.NotificationPlayerAction
+import com.theveloper.pixelplay.data.preferences.PlayerCustomAction
 import com.theveloper.pixelplay.data.preferences.OnlineAudioQuality
 import com.theveloper.pixelplay.utils.AppLocaleManager
 import java.io.File
@@ -350,6 +351,17 @@ class SettingsViewModel @Inject constructor(
 
     fun setNotificationActionTwo(action: NotificationPlayerAction) {
         viewModelScope.launch { userPreferencesRepository.setNotificationActionTwo(action) }
+    }
+
+    val playerCustomAction: StateFlow<PlayerCustomAction> =
+        userPreferencesRepository.playerCustomActionFlow.stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5_000),
+            PlayerCustomAction.ADD_TO_PLAYLIST,
+        )
+
+    fun setPlayerCustomAction(action: PlayerCustomAction) {
+        viewModelScope.launch { userPreferencesRepository.setPlayerCustomAction(action) }
     }
 
     // Removed unresolved appUpdater

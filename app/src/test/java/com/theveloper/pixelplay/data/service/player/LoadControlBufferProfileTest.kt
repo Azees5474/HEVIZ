@@ -11,8 +11,8 @@ class LoadControlBufferProfileTest {
 
         assertThat(profile.minBufferMs).isEqualTo(30_000)
         assertThat(profile.maxBufferMs).isEqualTo(60_000)
-        assertThat(profile.bufferForPlaybackMs).isEqualTo(1_000)
-        assertThat(profile.bufferForPlaybackAfterRebufferMs).isEqualTo(5_000)
+        assertThat(profile.bufferForPlaybackMs).isEqualTo(650)
+        assertThat(profile.bufferForPlaybackAfterRebufferMs).isEqualTo(2_500)
     }
 
     @Test

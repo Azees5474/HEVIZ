@@ -309,21 +309,29 @@ class QueueStateHolderTest {
     }
 
     @Test
-    fun `online seed playback dispatches provider continuation instead of search results`() = runTest {
+    fun `online seed starts first and appends ranked provider continuation`() = runTest {
         val continuation = listOf(song1, song3, song2)
         coEvery { onlineMusicRepository.getAutoplayQueue(song1) } returns continuation
         var playedSongs: List<Song>? = null
         var startSong: Song? = null
+        var extendedQueue: List<Song>? = null
         val callbacks = PlaybackSourceCallbacks(
             scope = this,
             playSongs = { songs, start, _, _ -> playedSongs = songs; startSong = start },
             showSheet = {},
+            rankRadio = { seed, candidates ->
+                assertEquals(song1, seed)
+                assertEquals(listOf(song1), playedSongs)
+                candidates.reversed()
+            },
+            extendQueue = { queue, _ -> extendedQueue = queue }
         )
 
         holder().playOnlineSeed(song1, "VYBE Radio", callbacks)
         coroutineContext.job.children.forEach { it.join() }
 
-        assertEquals(continuation, playedSongs)
+        assertEquals(listOf(song1), playedSongs)
+        assertEquals(listOf(song1, song2, song3), extendedQueue)
         assertEquals(song1, startSong)
     }
 }

@@ -59,6 +59,39 @@ class AccountsViewModel @Inject constructor(
     val youTubeAccountName: StateFlow<String> = youTubeAccountManager.accountNameFlow
     val youTubeAccountAvatarUrl: StateFlow<String?> = youTubeAccountManager.accountAvatarUrlFlow
     val youTubeSettingsSyncState: StateFlow<YouTubeSettingsSyncState> = youTubeSettingsSyncManager.state
+
+    val userName: StateFlow<String> = userPreferencesRepository.userNameFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), "Adrian Alex")
+    val preferredLanguages: StateFlow<Set<String>> = userPreferencesRepository.preferredLanguagesFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), setOf("English"))
+
+    fun setUserName(name: String) {
+        viewModelScope.launch {
+            userPreferencesRepository.setUserName(name)
+        }
+    }
+
+    fun setPreferredLanguages(languages: Set<String>) {
+        viewModelScope.launch {
+            userPreferencesRepository.setPreferredLanguages(languages)
+        }
+    }
+
+    fun togglePreferredLanguage(language: String) {
+        viewModelScope.launch {
+            val current = preferredLanguages.value.toMutableSet()
+            if (current.contains(language)) {
+                if (current.size > 1) {
+                    current.remove(language)
+                }
+            } else {
+                if (current.size < 3) {
+                    current.add(language)
+                }
+            }
+            userPreferencesRepository.setPreferredLanguages(current)
+        }
+    }
     val showFirstYouTubeMusicSignInPrompt: StateFlow<Boolean> = combine(
         userPreferencesRepository.initialSetupDoneFlow,
         userPreferencesRepository.youtubeMusicSignInPromptShownFlow,

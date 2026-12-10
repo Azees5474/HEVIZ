@@ -57,7 +57,8 @@ fun NowPlayingOptionsBottomSheet(
     onAlbum: () -> Unit,
     onLyricsProvider: () -> Unit,
     onSleepTimer: () -> Unit,
-    onPlaybackSpeed: () -> Unit
+    onPlaybackSpeed: () -> Unit,
+    onCustomizePlayerButton: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val isStreaming = song.path.startsWith("http") || song.contentUriString.startsWith("http")
@@ -200,6 +201,17 @@ fun NowPlayingOptionsBottomSheet(
                 onPlaybackSpeed()
             }
         ),
+
+        // 11. Customize Player Button
+        NowPlayingOptionItem(
+            icon = OptionIcon.DrawableRes(R.drawable.rounded_playlist_add_24),
+            title = "Customize player button",
+            subtitle = "Choose quick action button in player controls",
+            onClick = {
+                onDismiss()
+                onCustomizePlayerButton()
+            }
+        )
 
 
     )

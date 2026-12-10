@@ -65,6 +65,7 @@ import com.theveloper.pixelplay.data.preferences.AiPreferencesRepository
 import com.theveloper.pixelplay.data.preferences.AlbumArtPaletteStyle
 import com.theveloper.pixelplay.data.preferences.ThemePreferencesRepository
 import com.theveloper.pixelplay.data.preferences.UserPreferencesRepository
+import com.theveloper.pixelplay.data.preferences.PlayerCustomAction
 import com.theveloper.pixelplay.data.preferences.AlbumArtQuality
 import com.theveloper.pixelplay.data.preferences.AlbumArtShape
 import com.theveloper.pixelplay.data.preferences.ThemePreference
@@ -712,6 +713,19 @@ class PlayerViewModel @Inject constructor(
             initialValue = FullPlayerLoadingTweaks()
         )
 
+    val playerCustomAction: StateFlow<PlayerCustomAction> = userPreferencesRepository.playerCustomActionFlow
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5000),
+            initialValue = PlayerCustomAction.ADD_TO_PLAYLIST
+        )
+
+    fun setPlayerCustomAction(action: PlayerCustomAction) {
+        viewModelScope.launch {
+            userPreferencesRepository.setPlayerCustomAction(action)
+        }
+    }
+
     val showPlayerFileInfo: StateFlow<Boolean> = userPreferencesRepository.showPlayerFileInfoFlow
         .stateIn(
             scope = viewModelScope,
@@ -1294,8 +1308,12 @@ class PlayerViewModel @Inject constructor(
             playSongs(songs, startSong, queueName, playlistId)
         },
         showSheet = { _isSheetVisible.value = true },
+        rankRadio = { seed, songs ->
+            if (dataSaverEnabled.value || !hasActiveAiProviderApiKey.value) songs
+            else aiStateHolder.rankRadio(seed, songs)
+        },
         extendQueue = { songs, expectedCurrentId ->
-            playbackDispatchStateHolder.extendQueue(songs, expectedCurrentId)
+            playbackDispatchStateHolder.extendRadioQueue(songs, expectedCurrentId)
         },
     )
 
@@ -2488,7 +2506,7 @@ class PlayerViewModel @Inject constructor(
             song.contentUriString.startsWith("content://") ||
             song.contentUriString.startsWith("file://")
         if (isLocalFile) {
-            playSongs(buildLocalRadioQueue(song, shelf), song, sourceName)
+            playLocalRadio(song, shelf, sourceName)
             return
         }
         if (stablePlayerState.value.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) {
@@ -2502,28 +2520,23 @@ class PlayerViewModel @Inject constructor(
         )
     }
 
-    /**
-     * Plays [song] and follows it with songs the listener is likely to want next.
-     *
-     * A tap used to hand the whole visible list straight to the queue, so whatever happened to sit
-     * under the finger played next: the next row of an alphabetical library, the next search hit,
-     * the next chart entry. That is not a recommendation, it is just the list. This builds the
-     * queue around the song itself instead - same artists first, then the same genre, then the rest
-     * of the pool - which is what a listener expects after tapping a track they picked.
-     */
     fun playSongWithRadio(
         song: Song,
         pool: List<Song>,
         sourceName: String = "VYBE Radio",
-    ) {
-        val isLocalFile = song.id.toLongOrNull() != null ||
-            song.contentUriString.startsWith("content://") ||
-            song.contentUriString.startsWith("file://")
-        if (!isLocalFile) {
-            playBrowseSong(song, pool, sourceName)
-            return
+    ) = playBrowseSong(song, pool, sourceName)
+
+    private fun playLocalRadio(song: Song, pool: List<Song>, sourceName: String) {
+        if (stablePlayerState.value.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) {
+            playbackStateHolder.setRepeatMode(androidx.media3.common.Player.REPEAT_MODE_OFF)
         }
-        playSongs(buildLocalRadioQueue(song, pool), song, sourceName)
+        val library = allSongsFlow.value
+        queueStateHolder.startRadio(song, sourceName, playbackSourceCallbacks()) {
+            withContext(Dispatchers.Default) {
+                val candidates = if (pool.any { it.id != song.id }) pool else library
+                buildLocalRadioQueue(song, candidates)
+            }
+        }
     }
 
     /**
@@ -2562,10 +2575,8 @@ class PlayerViewModel @Inject constructor(
         }
 
         val relatedIds = related.mapTo(hashSetOf(), Song::id)
-        val remainder = others.filterNot { it.id in relatedIds }
-        // A queue the size of the whole library would be wasteful to build and to render; the close
-        // matches plus a generous tail is plenty for continuous playback from any seed.
-        return (listOf(seed) + related + remainder).distinctBy(Song::id).take(200)
+        val remainder = others.asSequence().filterNot { it.id in relatedIds }
+        return (sequenceOf(seed) + related.asSequence() + remainder).take(50).toList()
     }
 
     private fun Song.artistKeysForRadio(): Set<String> =
@@ -3448,10 +3459,15 @@ class PlayerViewModel @Inject constructor(
         }
     }
 
-    suspend fun loadMoodMix(mood: String): List<Song> =
+    suspend fun loadMoodMix(mood: String): List<Song> = withContext(Dispatchers.IO) {
         runCatching { onlineMusicRepository.getFastPersonalizedDiscovery(listOf(mood)) }
             .onFailure { Timber.e(it, "Failed to load mood playlist for $mood") }
             .getOrDefault(emptyList())
+    }
+
+    suspend fun getCachedMoodMixAsync(mood: String): List<Song> = withContext(Dispatchers.IO) {
+        onlineMusicRepository.getCachedMoodDiscovery(mood)
+    }
 
     fun cachedMoodMix(mood: String): List<Song> =
         onlineMusicRepository.getCachedMoodDiscovery(mood)

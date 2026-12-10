@@ -28,7 +28,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -542,10 +541,9 @@ class PlaybackDispatchStateHolder @Inject constructor(
             // Innertube round trip now overlaps this work instead of sitting in front of the
             // first audio byte. Audio already sitting in the last-10 cache is served straight
             // from disk by the engine, so it is deliberately left alone.
-            val startWarm = if (playbackRecentCacheManager.getCachedAudioFile(startSong.id) != null) {
-                null
-            } else {
-                async(Dispatchers.IO) {
+            if (startSong.contentUriString.startsWith("yt://") || startSong.id.startsWith("yt_")) {
+                launch(Dispatchers.IO) warmStream@{
+                    if (playbackRecentCacheManager.getCachedAudioFile(startSong.id) != null) return@warmStream
                     runCatching {
                         onlineMusicRepository.prefetchStreamUrls(listOf(startSong), limit = 1)
                     }
@@ -615,13 +613,6 @@ class PlaybackDispatchStateHolder @Inject constructor(
                 validSongs
             }
             throwIfDirectPlaybackRequestIsStale(requestToken)
-
-            // Bounded wait on the warm-up: a hit means the player opens on a cached URL, a miss
-            // simply leaves ExoPlayer to resolve inline exactly as it always did. The bound is
-            // deliberately short - on a bad link a resolve can take far longer, and waiting for
-            // it would put a network round trip back in front of the first note.
-            // The DataSource joins the same single-flight resolution. Dispatch immediately
-            // instead of adding another deadline before Media3 can begin loading.
 
             // Send the final list (shuffled or not) to the player engine
             internalPlaySongs(finalSongsToPlay, validStartSong, queueName, playlistId, startPositionMs)
@@ -1078,14 +1069,52 @@ class PlaybackDispatchStateHolder @Inject constructor(
      * before ExoPlayer was even touched - 4.4s of tap-to-first-note that the audio file did
      * not need, because a cached track can play from disk in 42ms.
      */
+    suspend fun extendRadioQueue(songs: List<Song>, seedId: String?) {
+        val requestToken = directPlaybackToken
+        directPlaybackJob?.join()
+        if (requestToken != directPlaybackToken) return
+        val pending = pendingPlaybackAction
+        if (cb.getController() == null && pending != null) {
+            pendingPlaybackAction = {
+                pending()
+                if (requestToken == directPlaybackToken) appendRadioSongs(songs, seedId)
+            }
+            return
+        }
+        appendRadioSongs(songs, seedId)
+    }
+
+    private fun appendRadioSongs(songs: List<Song>, seedId: String?) {
+        val controller = dualPlayerEngine.masterPlayer
+        if (seedId == null || controller.currentMediaItem?.mediaId != seedId) return
+        val resumeAtEnd = controller.playbackState == Player.STATE_ENDED && controller.playWhenReady
+        val nextIndex = controller.mediaItemCount
+        appendQueueItems(controller, songs)
+        if (resumeAtEnd && controller.mediaItemCount > nextIndex) {
+            controller.seekToDefaultPosition(nextIndex)
+            controller.play()
+        } else if (controller.isPlaying && controller.nextMediaItemIndex == nextIndex) {
+            val nextId = controller.getMediaItemAt(nextIndex).mediaId
+            val nextSong = songs.firstOrNull { it.id == nextId }
+            if (nextSong != null && nextSong.id.startsWith("yt_")) {
+                cb.scope.launch(Dispatchers.IO) {
+                    if (playbackRecentCacheManager.getCachedAudioFile(nextSong.id) == null) {
+                        onlineMusicRepository.prefetchStreamUrls(listOf(nextSong), limit = 1)
+                    }
+                }
+            }
+        }
+    }
+
     fun extendQueue(songs: List<Song>, expectedCurrentId: String? = null) {
         if (songs.isEmpty()) return
         val controller = cb.getController() ?: return
-        val currentId = controller.currentMediaItem?.mediaId
-        // The listener moved on while the queue was being fetched - do not splice these into
-        // a different queue than the one they were fetched for.
-        if (expectedCurrentId != null && currentId != null && currentId != expectedCurrentId) return
+        if (expectedCurrentId != null && controller.currentMediaItem?.mediaId != expectedCurrentId) return
+        appendQueueItems(controller, songs)
+    }
 
+    private fun appendQueueItems(controller: Player, songs: List<Song>) {
+        val currentId = controller.currentMediaItem?.mediaId
         val queuedIds = buildSet {
             for (index in 0 until controller.mediaItemCount) {
                 add(controller.getMediaItemAt(index).mediaId)
@@ -1095,12 +1124,9 @@ class PlaybackDispatchStateHolder @Inject constructor(
         if (additions.isEmpty()) return
 
         cacheSongsAsync(additions)
-        var insertionIndex = controller.mediaItemCount
-        additions.forEach { song ->
-            controller.addMediaItem(insertionIndex, buildPlaybackMediaItem(song))
-            queueStateHolder.onQueueItemAdded(song, insertionIndex)
-            insertionIndex++
-        }
+        val insertionIndex = controller.mediaItemCount
+        controller.addMediaItems(additions.map { buildPlaybackMediaItem(it) })
+        queueStateHolder.onQueueItemsAdded(additions, insertionIndex)
         // Queue UI is synced via onTimelineChanged listener
     }
 

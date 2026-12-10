@@ -26,10 +26,10 @@ class LibraryTabIdTest {
         )
         val order = decodeLibraryTabOrder(Json.encodeToString(storedKeys))
 
-        assertEquals(LibraryTabId.Downloads, order.first(), "Downloads should remain the fixed first tab")
+        assertEquals(LibraryTabId.Liked, order.first(), "First valid stored tab should remain first")
         assertTrue(
             order.indexOf(LibraryTabId.Liked) < order.indexOf(LibraryTabId.Playlists),
-            "Stored relative order should be preserved after the fixed Downloads tab"
+            "Stored relative order should be preserved"
         )
         assertTrue(order.containsAll(LibraryTabId.defaultOrder), "All default tabs should be present exactly once")
         assertEquals(LibraryTabId.defaultOrder.size, order.size)

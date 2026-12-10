@@ -1,5 +1,9 @@
 package com.theveloper.pixelplay.presentation.components.scoped
 
+import androidx.compose.foundation.border
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
@@ -147,8 +151,27 @@ fun RowScope.CustomNavigationBarItem(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = indicatorPadding)
+                        .shadow(
+                            elevation = 12.dp,
+                            shape = indicatorShape,
+                            spotColor = Color(0xFFC042FF),
+                            ambientColor = Color(0xFF7E22CE),
+                            clip = false
+                        )
+                        .clip(indicatorShape)
                         .background(
-                            color = indicatorColor,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(Color(0xFFC042FF), Color(0xFF7E22CE))
+                            )
+                        )
+                        .border(
+                            width = 1.2.dp,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(
+                                    Color.White.copy(alpha = 0.85f),
+                                    Color.White.copy(alpha = 0.15f)
+                                )
+                            ),
                             shape = indicatorShape
                         )
                 )

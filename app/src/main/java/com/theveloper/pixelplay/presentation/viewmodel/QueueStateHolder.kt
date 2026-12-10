@@ -1,6 +1,5 @@
 package com.theveloper.pixelplay.presentation.viewmodel
 
-import com.theveloper.pixelplay.data.cache.PlaybackRecentCacheManager
 import com.theveloper.pixelplay.data.model.Album
 import com.theveloper.pixelplay.data.model.Artist
 import com.theveloper.pixelplay.data.model.Song
@@ -8,8 +7,10 @@ import com.theveloper.pixelplay.data.model.StorageFilter
 import com.theveloper.pixelplay.data.repository.MusicRepository
 import com.theveloper.pixelplay.data.repository.OnlineMusicRepository
 import com.theveloper.pixelplay.utils.QueueUtils
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -43,13 +44,14 @@ class PlaybackSourceCallbacks(
     val scope: CoroutineScope,
     val playSongs: (songs: List<Song>, startSong: Song, queueName: String, playlistId: String?) -> Unit,
     val showSheet: () -> Unit,
+    val rankRadio: suspend (Song, List<Song>) -> List<Song> = { _, songs -> songs },
     /**
      * Appends to the queue that is already playing without restarting the current track.
      * [expectedCurrentId] is the seed that the caller believes is playing; when the listener
      * has moved on since the call started, the append is dropped instead of splicing the new
      * tracks into somebody else's queue.
      */
-    val extendQueue: (songs: List<Song>, expectedCurrentId: String?) -> Unit = { _, _ -> },
+    val extendQueue: suspend (songs: List<Song>, expectedCurrentId: String?) -> Unit = { _, _ -> },
 )
 
 /**
@@ -62,7 +64,6 @@ class PlaybackSourceCallbacks(
 class QueueStateHolder @Inject constructor(
     private val musicRepository: MusicRepository,
     private val onlineMusicRepository: OnlineMusicRepository,
-    private val playbackRecentCacheManager: PlaybackRecentCacheManager,
 ) {
 
     companion object {
@@ -126,9 +127,13 @@ class QueueStateHolder @Inject constructor(
     }
 
     fun onQueueItemAdded(song: Song, index: Int? = null) {
-        if (_originalQueueOrder.isEmpty()) return
+        onQueueItemsAdded(listOf(song), index)
+    }
+
+    fun onQueueItemsAdded(songs: List<Song>, index: Int? = null) {
+        if (_originalQueueOrder.isEmpty() || songs.isEmpty()) return
         val insertionIndex = (index ?: _originalQueueOrder.size).coerceIn(0, _originalQueueOrder.size)
-        _originalQueueOrder = _originalQueueOrder.toMutableList().apply { add(insertionIndex, song) }
+        _originalQueueOrder = _originalQueueOrder.toMutableList().apply { addAll(insertionIndex, songs) }
     }
 
     fun onQueueItemMoved(fromIndex: Int, toIndex: Int) {
@@ -346,56 +351,43 @@ class QueueStateHolder @Inject constructor(
         callbacks: PlaybackSourceCallbacks,
         fallbackQueue: List<Song> = emptyList(),
     ) {
-        callbacks.scope.launch {
-            // A seed already in the last-10 cache plays straight from disk, so there is nothing
-            // to warm up - resolving it would only burn a network round trip before the tap
-            // could produce any sound. The kick-off below is likewise skipped for those.
-            //
-            // Give a fast resolver a head start so ExoPlayer can borrow its memoised URL, but
-            // never let a slow one hold the first note hostage. ExoPlayer resolves inline
-            // anyway if the wait expires, exactly as it did before this warm-up existed.
-            //
-            // Deliberately not awaited here: [PlaybackDispatchStateHolder.playSongs] already
-            // performs its own bounded wait on the very same single-flight resolve for this seed.
-            // Waiting twice stacked two full seconds of deadline in front of the first note - the
-            // worst case being a link that never resolves the track in time, where playback paid
-            // the entire 4s before ExoPlayer was even allowed to start.
-            callbacks.scope.launch(Dispatchers.IO) {
-                if (playbackRecentCacheManager.getCachedAudioFile(seed.id) == null) {
-                    runCatching { onlineMusicRepository.resolvePlaybackUrl(seed) }
-                }
-            }
+        startRadio(seed, sourceName, callbacks, fallbackQueue) {
+            val related = onlineMusicRepository.getAutoplayQueue(seed)
+            if (related.any { it.id != seed.id } || fallbackQueue.any { it.id != seed.id }) related
+            else onlineMusicRepository.searchMusicStructured(seed.artist).songs
+        }
+    }
+
+    private var radioJob: Job? = null
+
+    fun startRadio(
+        seed: Song,
+        sourceName: String,
+        callbacks: PlaybackSourceCallbacks,
+        fallbackQueue: List<Song> = emptyList(),
+        candidates: suspend () -> List<Song>,
+    ) {
+        radioJob?.cancel()
+        radioJob = callbacks.scope.launch {
             callbacks.playSongs(listOf(seed), seed, sourceName, null)
             callbacks.showSheet()
-
-            val initialQueue = runCatching {
-                withContext(Dispatchers.IO) { onlineMusicRepository.getAutoplayQueue(seed) }
-            }.onFailure { Timber.w(it, "Could not build autoplay queue for %s", seed.title) }
-                .getOrDefault(listOf(seed))
-                .ifEmpty { listOf(seed) }
-            val queue = if (initialQueue.size > 1) initialQueue else {
-                val related = runCatching {
-                    withContext(Dispatchers.IO) {
-                        onlineMusicRepository.searchMusicStructured(seed.artist).songs
-                    }
-                }.getOrDefault(emptyList())
-                    .filterNot { it.id == seed.id }
-                    .distinctBy { it.id }
-                    .take(20)
-                (listOf(seed) + related).distinctBy { it.id }
+            val related = try {
+                candidates()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                Timber.w(failure, "Could not build autoplay queue")
+                emptyList()
             }
-            // A browse surface can hand in the shelf it was tapped from. It is only used when the
-            // provider has no radio for this seed, so the queue is never just the seed alone.
-            val resolvedQueue = queue.takeIf { it.size > 1 }
-                ?: fallbackQueue.filter { it.id != seed.id }
-                    .ifEmpty { queue }
-                    .let { (listOf(seed) + it).distinctBy(Song::id) }
-            // Warm the next couple of tracks so auto-advance does not stall when the link is
-            // poor. Never awaited, so a slow network cannot delay anything.
-            callbacks.scope.launch(Dispatchers.IO) {
-                runCatching { onlineMusicRepository.prefetchStreamUrls(resolvedQueue.drop(1), limit = 2) }
+            val queue = withContext(Dispatchers.Default) {
+                related.filterNot { it.id == seed.id }
+                    .ifEmpty { fallbackQueue.filterNot { it.id == seed.id } }
+                    .distinctBy(Song::id)
+                    .take(49)
             }
-            callbacks.extendQueue(resolvedQueue, seed.id)
+            if (queue.isEmpty()) return@launch
+            val ranked = callbacks.rankRadio(seed, queue)
+            callbacks.extendQueue(listOf(seed) + ranked, seed.id)
         }
     }
 }

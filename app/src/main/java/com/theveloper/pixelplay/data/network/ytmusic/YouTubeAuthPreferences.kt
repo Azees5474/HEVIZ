@@ -6,14 +6,46 @@ import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 
 /**
- * Creates the encrypted preference store used for YouTube Music sessions.
+ * Creates and caches the encrypted preference store used for YouTube Music sessions.
+ * Caches the SharedPreferences instance to prevent repeated Keystore/Tink lock contention
+ * across multiple threads and to avoid blocking the main UI thread.
  * Plaintext values from older builds are migrated once and then removed.
  */
 object YouTubeAuthPreferences {
     const val SECURE_PREFS_NAME = "ytmusic_auth_secure_prefs"
     private const val LEGACY_PREFS_NAME = "ytmusic_auth_prefs"
 
-    fun create(context: Context): SharedPreferences {
+    @Volatile
+    private var cachedInstance: SharedPreferences? = null
+
+    /**
+     * Returns the singleton SharedPreferences instance, initializing it lazily if needed.
+     * Guaranteed to only initialize once per process lifetime.
+     */
+    fun get(context: Context): SharedPreferences {
+        cachedInstance?.let { return it }
+        return synchronized(this) {
+            cachedInstance ?: createSecure(context.applicationContext).also {
+                cachedInstance = it
+            }
+        }
+    }
+
+    /**
+     * Backward-compatible entrypoint. Delegates to [get] to avoid duplicate Keystore initialization.
+     */
+    fun create(context: Context): SharedPreferences = get(context)
+
+    /**
+     * Resets the cached instance (primarily for tests).
+     */
+    fun clearCacheForTesting() {
+        synchronized(this) {
+            cachedInstance = null
+        }
+    }
+
+    private fun createSecure(context: Context): SharedPreferences {
         val secure = try {
             val masterKey = MasterKey.Builder(context)
                 .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)

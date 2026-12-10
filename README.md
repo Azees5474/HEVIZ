@@ -4,7 +4,7 @@
 
 # VYBE
 
-**A modern music experience for YouTube Music discovery, local playback, lyrics, downloads, and personal listening.**
+**VYBE is an Android music player for streaming and local playback, with synced lyrics, offline listening, and mood-based autoplay.**
 
 <!-- README_BADGES_START -->
 <p align="center">
@@ -63,8 +63,8 @@ VYBE combines online music discovery with a full local music player. Search the 
 ### 🎵 Discover & Play
 
 - Search songs, albums, videos, and artists through the YouTube Music catalog
-- Explore Quick Picks, latest releases, charts, mixes, and recommendations
-- Use VYBE without signing in for guest discovery
+- Explore Quick Picks, latest releases, charts, mixes, and mood-based autoplay
+- Use VYBE without signing in for guest discovery and offline listening
 - Connect YouTube Music for account-linked playlists, history, liked music, and personalization
 - Open artist and album pages directly from search and playback
 
@@ -116,9 +116,10 @@ Android may ask you to allow installation from your browser or file manager when
 ```bash
 git clone https://github.com/anshdeepofficial1/VYBE.git
 cd VYBE
+./gradlew :app:assembleDebug
 ```
 
-Open the project in Android Studio, let Gradle sync the dependencies, select a compatible Android device or emulator, and run the app.
+Or open the project in Android Studio, let Gradle sync the dependencies, select a compatible Android device or emulator, and run the app.
 
 ## 📦 Releases & Updates
 

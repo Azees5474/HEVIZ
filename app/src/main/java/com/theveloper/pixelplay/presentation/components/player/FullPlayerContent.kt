@@ -159,6 +159,11 @@ import com.theveloper.pixelplay.presentation.components.SafeOriginalAlbumArtSize
 import com.theveloper.pixelplay.presentation.components.AutoScrollingTextOnDemand
 import com.theveloper.pixelplay.presentation.components.LocalMaterialTheme
 import com.theveloper.pixelplay.presentation.components.LyricsSheet
+import com.theveloper.pixelplay.presentation.components.player.LivingArtworkAmbientGlow
+import com.theveloper.pixelplay.presentation.components.art.getProceduralGlowColors
+import com.theveloper.pixelplay.presentation.components.visualizer.InteractiveVisualizer
+import com.theveloper.pixelplay.presentation.components.glass.liquidGlass
+import com.theveloper.pixelplay.presentation.components.glass.liquidGlassPress
 import com.theveloper.pixelplay.presentation.components.scoped.rememberSmoothProgress
 import com.theveloper.pixelplay.presentation.components.subcomps.FetchLyricsDialog
 import com.theveloper.pixelplay.presentation.viewmodel.LyricsSearchUiState
@@ -282,6 +287,7 @@ fun FullPlayerContent(
     var showArtistPicker by rememberSaveable { mutableStateOf(false) }
     var showNowPlayingOptionsBottomSheet by remember { mutableStateOf(false) }
     var showPlaylistBottomSheet by remember { mutableStateOf(false) }
+    var showCustomizePlayerButtonSheet by remember { mutableStateOf(false) }
     var showPlaybackSpeedBottomSheet by remember { mutableStateOf(false) }
     var showTimerBottomSheet by remember { mutableStateOf(false) }
 
@@ -772,7 +778,7 @@ fun FullPlayerContent(
         topBar = {
             // MD3: TopAppBar 在竖屏时滑入，横屏时向上滑出淡出
             AnimatedVisibility(
-                visible = !isLandscape,
+                visible = isLandscape,
                 enter = fadeIn(animationSpec = tween(350, easing = FastOutSlowInEasing)) +
                         slideInVertically(
                             initialOffsetY = { -it / 2 },
@@ -1055,12 +1061,30 @@ fun FullPlayerContent(
                     controlsSection = controlsSection
                 )
             } else {
-                FullPlayerPortraitContent(
-                    paddingValues = paddingValues,
-                    albumCoverSection = albumCoverSection,
-                    songMetadataSection = portraitSongMetadataSection,
-                    playerProgressSection = playerProgressSection,
-                    controlsSection = controlsSection
+                AmbientCardPlayerView(
+                    currentSong = song,
+                    currentPlaybackQueue = currentPlaybackQueue,
+                    currentMediaItemIndex = currentQueueIndex ?: currentMediaItemIndex,
+                    isPlayingProvider = isPlayingProvider,
+                    currentPositionProvider = currentPositionProvider,
+                    totalDurationValue = totalDurationValue,
+                    isFavoriteProvider = isFavoriteProvider,
+                    repeatModeProvider = repeatModeProvider,
+                    onPlayPause = onPlayPause,
+                    onSeek = onSeek,
+                    onPrevious = onPreviousWithOptimisticCarousel,
+                    onNext = onNextWithOptimisticCarousel,
+                    onFavoriteToggle = onFavoriteToggle,
+                    onRepeatToggle = onRepeatToggle,
+                    onCollapse = onCollapse,
+                    onShowQueueClicked = onShowQueueClicked,
+                    onToggleLyrics = { showLyricsSheet = !showLyricsSheet },
+                    playerViewModel = playerViewModel,
+                    onAddToPlaylist = { showPlaylistBottomSheet = true },
+                    isShuffleEnabledProvider = isShuffleEnabledProvider,
+                    onShuffleToggle = onShuffleToggle,
+                    onSleepTimerToggle = { showTimerBottomSheet = true },
+                    onMoreOptionsClicked = { showNowPlayingOptionsBottomSheet = true }
                 )
             }
         }
@@ -1148,7 +1172,17 @@ fun FullPlayerContent(
             onAlbum = onSongMetadataAlbumClick,
             onLyricsProvider = { showFetchLyricsDialog = true },
             onSleepTimer = { showTimerBottomSheet = true },
-            onPlaybackSpeed = { showPlaybackSpeedBottomSheet = true }
+            onPlaybackSpeed = { showPlaybackSpeedBottomSheet = true },
+            onCustomizePlayerButton = { showCustomizePlayerButtonSheet = true }
+        )
+    }
+
+    if (showCustomizePlayerButtonSheet) {
+        val currentAction by playerViewModel.playerCustomAction.collectAsStateWithLifecycle()
+        CustomizePlayerButtonBottomSheet(
+            currentAction = currentAction,
+            onActionSelected = { playerViewModel.setPlayerCustomAction(it) },
+            onDismiss = { showCustomizePlayerButtonSheet = false }
         )
     }
 
@@ -1510,6 +1544,20 @@ private fun ImmersiveArtworkBackground(
         label = "ImmersiveArtworkScale",
     )
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val (proceduralPrimary, proceduralSecondary) = remember(song.title, song.artist) {
+            getProceduralGlowColors(song.title, song.artist)
+        }
+        val effectivePrimaryGlow = if (song.albumArtUriString.isNullOrBlank()) proceduralPrimary else MaterialTheme.colorScheme.primary
+        val effectiveSecondaryGlow = if (song.albumArtUriString.isNullOrBlank()) proceduralSecondary else MaterialTheme.colorScheme.tertiary
+
+        LivingArtworkAmbientGlow(
+            primaryGlowColor = effectivePrimaryGlow,
+            secondaryGlowColor = effectiveSecondaryGlow,
+            isPlaying = animated,
+            modifier = Modifier.fillMaxSize(),
+            glowSize = 340.dp,
+            intensity = 0.65f
+        )
         AnimatedContent(
             targetState = song,
             contentKey = { it.id },
@@ -1526,7 +1574,7 @@ private fun ImmersiveArtworkBackground(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
-                    .blur(18.dp)
+                    .blur(22.dp)
                     .graphicsLayer {
                         scaleX = motionScale
                         scaleY = motionScale
@@ -1605,6 +1653,17 @@ private fun FullPlayerControlsSection(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            InteractiveVisualizer(
+                isPlaying = isPlayingProvider(),
+                primaryColor = transportPlayPauseColors.container,
+                secondaryColor = transportSkipColors.container,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp)
+                    .padding(bottom = 6.dp),
+                height = 42.dp
+            )
+
             AnimatedPlaybackControls(
                 modifier = Modifier
                     .padding(horizontal = 12.dp, vertical = 8.dp),
@@ -1847,8 +1906,40 @@ private fun FullPlayerPortraitContent(
     albumCoverSection: @Composable (Modifier) -> Unit,
     songMetadataSection: @Composable () -> Unit,
     playerProgressSection: @Composable () -> Unit,
-    controlsSection: @Composable () -> Unit
+    controlsSection: @Composable () -> Unit,
+    arcDeckSection: (@Composable () -> Unit)? = null
 ) {
+    if (arcDeckSection != null) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                albumCoverSection(Modifier)
+            }
+
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 28.dp, vertical = 4.dp),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                songMetadataSection()
+            }
+
+            arcDeckSection()
+        }
+        return
+    }
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -2681,60 +2772,76 @@ private fun PlayerSongInfo(
         // Let's check AutoScrollingTextOnDemand. Assuming it uses it for scrolling trigger.
         // If we want to avoid recomposition, we might need to pass the provider or just 1f if scrolling logic handles itself.
         // For now, let's pass the current value from provider for logic correctness, but ideally this component should be optimized too.
-        AutoScrollingTextOnDemand(
-            text = title,
-            style = titleStyle,
-            gradientEdgeColor = gradientEdgeColor,
-            expansionFractionProvider = expansionFractionProvider,
-            modifier = Modifier
-                .fillMaxWidth()
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = onClickAlbum,
-                ),
-            canScroll = isPlayingProvider()
-        )
+        AnimatedContent(
+            targetState = title,
+            transitionSpec = {
+                (slideInVertically(animationSpec = tween(320, easing = FastOutSlowInEasing)) { h -> h / 2 } + fadeIn(tween(260))) togetherWith
+                    (slideOutVertically(animationSpec = tween(200, easing = FastOutSlowInEasing)) { h -> -h / 2 } + fadeOut(tween(180)))
+            },
+            label = "TitleTrackTransition"
+        ) { currentTitle ->
+            AutoScrollingTextOnDemand(
+                text = currentTitle,
+                style = titleStyle,
+                gradientEdgeColor = gradientEdgeColor,
+                expansionFractionProvider = expansionFractionProvider,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onClickAlbum,
+                    ),
+                canScroll = isPlayingProvider()
+            )
+        }
         Spacer(modifier = Modifier.height(2.dp))
 
+        AnimatedContent(
+            targetState = artist,
+            transitionSpec = {
+                (slideInVertically(animationSpec = tween(320, easing = FastOutSlowInEasing)) { h -> h / 2 } + fadeIn(tween(260))) togetherWith
+                    (slideOutVertically(animationSpec = tween(200, easing = FastOutSlowInEasing)) { h -> -h / 2 } + fadeOut(tween(180)))
+            },
+            label = "ArtistTrackTransition"
+        ) { currentArtist ->
+            AutoScrollingTextOnDemand(
+                text = currentArtist,
+                style = artistStyle,
+                gradientEdgeColor = gradientEdgeColor,
+                expansionFractionProvider = expansionFractionProvider,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .combinedClickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = {
+                            if (isNavigatingToArtist) return@combinedClickable
+                            coroutineScope.launch {
+                                isNavigatingToArtist = true
+                                try {
+                                    onClickArtist()
+                                } finally {
+                                    isNavigatingToArtist = false
+                                }
+                            }
+                        },
 
-
-        AutoScrollingTextOnDemand(
-            text = artist,
-            style = artistStyle,
-            gradientEdgeColor = gradientEdgeColor,
-            expansionFractionProvider = expansionFractionProvider,
-            modifier = Modifier
-                .fillMaxWidth()
-                .combinedClickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {
+                    onLongClick = {
                         if (isNavigatingToArtist) return@combinedClickable
                         coroutineScope.launch {
                             isNavigatingToArtist = true
                             try {
-                                onClickArtist()
+                                playerViewModel.triggerArtistNavigationFromPlayer(resolvedArtistId)
                             } finally {
                                 isNavigatingToArtist = false
                             }
                         }
-                    },
-
-                onLongClick = {
-                    if (isNavigatingToArtist) return@combinedClickable
-                    coroutineScope.launch {
-                        isNavigatingToArtist = true
-                        try {
-                            playerViewModel.triggerArtistNavigationFromPlayer(resolvedArtistId)
-                        } finally {
-                            isNavigatingToArtist = false
-                        }
                     }
-                }
-            ),
-            canScroll = isPlayingProvider()
-        )
+                ),
+                canScroll = isPlayingProvider()
+            )
+        }
     }
 }
 

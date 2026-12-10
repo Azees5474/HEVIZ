@@ -1168,7 +1168,9 @@ class YouTubeMusicEngine @Inject constructor(
         cachedStreamUrl(cleanId)?.let { return it }
 
         return runBlocking(Dispatchers.IO) {
-            resolveStreamUrlShared(cleanId)
+            kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+                resolveStreamUrlShared(cleanId)
+            }
         }
     }
 
@@ -2364,11 +2366,28 @@ class YouTubeMusicEngine @Inject constructor(
 
     private data class WebAuthSession(val cookie: String, val sapisid: String)
 
+    @Volatile
+    private var cachedWebAuthSession: WebAuthSession? = null
+    @Volatile
+    private var cachedCookieRaw: String? = null
+
     private fun currentWebAuthSession(): WebAuthSession? {
-        val preferences = YouTubeAuthPreferences.create(context)
-        if (!preferences.getBoolean("is_logged_in", false)) return null
+        val preferences = YouTubeAuthPreferences.get(context)
+        if (!preferences.getBoolean("is_logged_in", false)) {
+            cachedWebAuthSession = null
+            cachedCookieRaw = null
+            return null
+        }
         val cookie = preferences.getString("auth_cookie", null)?.trim().orEmpty()
-        if (cookie.isBlank()) return null
+        if (cookie.isBlank()) {
+            cachedWebAuthSession = null
+            cachedCookieRaw = null
+            return null
+        }
+        val currentCached = cachedWebAuthSession
+        if (cookie == cachedCookieRaw && currentCached != null) {
+            return currentCached
+        }
         val values = cookie.split(';').mapNotNull { part ->
             val pieces = part.trim().split('=', limit = 2)
             if (pieces.size == 2) pieces[0] to pieces[1] else null
@@ -2377,7 +2396,10 @@ class YouTubeMusicEngine @Inject constructor(
             ?: values["__Secure-3PAPISID"]
             ?: values["APISID"]
             ?: return null
-        return WebAuthSession(cookie = cookie, sapisid = sapisid)
+        val session = WebAuthSession(cookie = cookie, sapisid = sapisid)
+        cachedCookieRaw = cookie
+        cachedWebAuthSession = session
+        return session
     }
 
     private fun sha1Hex(value: String): String = MessageDigest.getInstance("SHA-1")
