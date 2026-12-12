@@ -422,7 +422,7 @@ fun CastBottomSheet(
                     Text("Audio output controls", style = MaterialTheme.typography.titleSmall)
                     Text("Volume ${(trackVolume * 100).roundToInt()}%")
                     Slider(value = trackVolume, onValueChange = playerViewModel::setTrackVolume)
-                    Text("Open the audio equalizer to tune this output without leaving VYBE for Bluetooth settings.", style = MaterialTheme.typography.bodySmall)
+                    Text("Open the audio equalizer to tune this output without leaving HEVIZ for Bluetooth settings.", style = MaterialTheme.typography.bodySmall)
                 }
             },
             confirmButton = {

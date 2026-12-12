@@ -655,14 +655,14 @@ private fun InstallTelemetryPage() {
         Icon(painterResource(R.drawable.rounded_monitoring_24), contentDescription = null, modifier = Modifier.size(72.dp))
         Spacer(Modifier.height(20.dp))
         Text(
-            "Help VYBE count active installs",
+            "Help HEVIZ count active installs",
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            "Share a private, anonymous device count so the community can see VYBE grow. " +
+            "Share a private, anonymous device count so the community can see HEVIZ grow. " +
                 "Only a one-way installation ID and basic app/device version are sent — never " +
                 "your email, music, searches or playlists.",
             textAlign = TextAlign.Center,
@@ -764,14 +764,11 @@ fun WelcomePage() {
                 androidx.compose.foundation.Image(
                     painter = painterResource(R.drawable.vybe_logo_foreground),
                     contentDescription = stringResource(R.string.app_name),
-                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
-                        com.theveloper.pixelplay.ui.theme.vybeLogoForegroundColor()
-                    ),
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.fillMaxWidth(0.62f).height(82.dp),
                 )
                 Text(
-                    text = "Your music, tuned to you.",
+                    text = "Sing along. In sync.",
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                     textAlign = TextAlign.Center,

@@ -166,12 +166,7 @@ fun HomeScreen(
     paddingValuesParent: PaddingValues,
     playerViewModel: PlayerViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
-    playlistViewModel: PlaylistViewModel = hiltViewModel(),
     accountsViewModel: AccountsViewModel = hiltViewModel(),
-    neteaseViewModel: NeteaseDashboardViewModel = hiltViewModel(),
-    qqMusicViewModel: QqMusicDashboardViewModel = hiltViewModel(),
-    navidromeViewModel: NavidromeDashboardViewModel = hiltViewModel(),
-    jellyfinViewModel: JellyfinDashboardViewModel = hiltViewModel(),
     onOpenSidebar: () -> Unit
 ) {
     val context = LocalContext.current
@@ -225,6 +220,7 @@ fun HomeScreen(
     // as YouTube Music) instead of a full-page spinner.
     LaunchedEffect(isYouTubeLoggedIn, youtubeHomeShelves, isDataSaverEnabled) {
         if (isDataSaverEnabled) return@LaunchedEffect
+        kotlinx.coroutines.delay(1_000L)
         homeMoodLabels.forEach { mood ->
             if (moodFeedCache[mood].isNullOrEmpty()) {
                 val songs = playerViewModel.loadMoodMix(mood)
@@ -236,7 +232,7 @@ fun HomeScreen(
     if (showFirstYouTubeMusicPrompt) {
         AlertDialog(
             onDismissRequest = accountsViewModel::markFirstYouTubeMusicSignInPromptShown,
-            title = { Text("Make VYBE yours") },
+            title = { Text("Make HEVIZ yours") },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Connect YouTube Music to unlock:")
@@ -244,7 +240,7 @@ fun HomeScreen(
                     Text("• Personalized Quick Picks and recommendations")
                     Text("• Optional playlist and encrypted settings sync across devices")
                     Text(
-                        "VYBE still works without signing in.",
+                        "HEVIZ still works without signing in.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -273,7 +269,7 @@ fun HomeScreen(
     if (restoreState != null) {
         AlertDialog(
             onDismissRequest = {},
-            title = { Text("Restore VYBE settings?") },
+            title = { Text("Restore HEVIZ settings?") },
             text = {
                 Text(
                     "A settings backup linked to this YouTube Music account was found " +

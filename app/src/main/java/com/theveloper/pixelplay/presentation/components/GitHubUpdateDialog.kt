@@ -50,7 +50,7 @@ fun GitHubUpdateDialog(
     val downloadedSize = if (effectiveDownloadedBytes > 0L) formatBytes(effectiveDownloadedBytes) else if (isDownloading && totalSize != null) "0.0 MB" else null
     AlertDialog(
         onDismissRequest = { if (!isDownloading) onDismiss() },
-        title = { Text("VYBE update available", fontWeight = FontWeight.Bold) },
+        title = { Text("HEVIZ update available", fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(

@@ -1,0 +1,538 @@
+--- a/Website/api/_kv.js
++++ b/Website/api/_kv.js
+@@ -1,32 +1,15 @@
+ export async function command(...args) {
+-  const [result] = await pipeline([args]);
+-  return result;
+-}
+-
+-// Commands run in order in one HTTP request. A pipeline is not a transaction.
+-export async function pipeline(commands) {
+   const url = process.env.KV_REST_API_URL || process.env.UPSTASH_REDIS_REST_URL;
+   const token = process.env.KV_REST_API_TOKEN || process.env.UPSTASH_REDIS_REST_TOKEN;
+   if (!url || !token) throw new Error("Install counter storage is not configured");
+-  const controller = new AbortController();
+-  const timer = setTimeout(() => controller.abort(), 5000);
+-  try {
+-    const response = await fetch(`${url}/pipeline`, {
+-      method: "POST",
+-      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+-      body: JSON.stringify(commands),
+-      signal: controller.signal,
+-    });
+-    if (!response.ok) throw new Error(`Storage request failed (${response.status})`);
+-    const entries = await response.json();
+-    if (!Array.isArray(entries) || entries.length !== commands.length ||
+-        entries.some(entry => !entry || entry.error || !("result" in entry))) {
+-      throw new Error("Storage pipeline failed");
+-    }
+-    return entries.map(entry => entry.result);
+-  } finally {
+-    clearTimeout(timer);
+-  }
++  const response = await fetch(`${url}/pipeline`, {
++    method: "POST",
++    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
++    body: JSON.stringify([args]),
++  });
++  if (!response.ok) throw new Error(`Storage request failed (${response.status})`);
++  const result = await response.json();
++  return result[0]?.result;
+ }
+ 
+ export function json(response, status = 200) {
+--- a/Website/api/install.js
++++ b/Website/api/install.js
+@@ -1,4 +1,4 @@
+-import { pipeline, json } from "./_kv.js";
++import { command, json } from "./_kv.js";
+ 
+ export const config = { runtime: "edge" };
+ 
+@@ -9,27 +9,23 @@
+     const installation = String(body.installation || "");
+     if (!/^[a-f0-9]{64}$/.test(installation)) return json({ error: "invalid_installation" }, 400);
+     if (request.method === "DELETE") {
+-      await pipeline([
+-        ["SREM", "vybe:installations", installation],
+-        ["ZREM", "vybe:active", installation],
+-        ["DEL", `vybe:install:${installation}`],
+-      ]);
++      await command("SREM", "vybe:installations", installation);
++      await command("ZREM", "vybe:active", installation);
++      await command("DEL", `vybe:install:${installation}`);
+       return json({ ok: true });
+     }
+     const now = Date.now();
+-    await pipeline([
+-      ["SADD", "vybe:installations", installation],
+-      ["ZADD", "vybe:active", now, installation],
+-      ["HSETNX", `vybe:install:${installation}`, "firstSeen", now],
+-      [
+-        "HSET", `vybe:install:${installation}`,
+-        "lastSeen", now,
+-        "version", String(body.version || "unknown").slice(0, 32),
+-        "versionCode", String(body.versionCode || "unknown").slice(0, 16),
+-        "sdk", String(body.sdk || "unknown").slice(0, 8),
+-        "abi", String(body.abi || "unknown").slice(0, 32),
+-      ],
+-    ]);
++    await command("SADD", "vybe:installations", installation);
++    await command("ZADD", "vybe:active", now, installation);
++    await command("HSETNX", `vybe:install:${installation}`, "firstSeen", now);
++    await command(
++      "HSET", `vybe:install:${installation}`,
++      "lastSeen", now,
++      "version", String(body.version || "unknown").slice(0, 32),
++      "versionCode", String(body.versionCode || "unknown").slice(0, 16),
++      "sdk", String(body.sdk || "unknown").slice(0, 8),
++      "abi", String(body.abi || "unknown").slice(0, 32),
++    );
+     return json({ ok: true });
+   } catch (error) {
+     return json({ error: "counter_unavailable", detail: error.message }, 503);
+--- a/Website/api/stats.js
++++ b/Website/api/stats.js
+@@ -1,14 +1,12 @@
+-import { pipeline, json } from "./_kv.js";
++import { command, json } from "./_kv.js";
+ 
+ export const config = { runtime: "edge" };
+ 
+ export default async function handler() {
+   try {
+-    const [total, active] = await pipeline([
+-      ["SCARD", "vybe:installations"],
+-      ["ZCOUNT", "vybe:active", Date.now() - 30 * 86400000, "+inf"],
+-    ]);
+-    return json({ totalUniqueInstallations: Number(total) || 0, active30Days: Number(active) || 0 });
++    const total = Number(await command("SCARD", "vybe:installations")) || 0;
++    const active30Days = Number(await command("ZCOUNT", "vybe:active", Date.now() - 30 * 86400000, "+inf")) || 0;
++    return json({ totalUniqueInstallations: total, active30Days });
+   } catch (error) {
+     return json({ error: "counter_unavailable", detail: error.message }, 503);
+   }
+--- a/Website/features.html
++++ b/Website/features.html
+@@ -50,7 +50,7 @@
+ <nav class="mobile-nav" id="mobileNav" aria-label="Mobile navigation"><a href="index.html" data-nav>Home<span aria-hidden="true">→</span></a><a href="features.html" data-nav>Features<span aria-hidden="true">→</span></a><a href="download.html" data-nav>Download<span aria-hidden="true">→</span></a><a href="help.html" data-nav>Help<span aria-hidden="true">→</span></a><a class="mobile-download-link" href="https://github.com/anshdeepofficial1/VYBE/releases/latest" data-download>Download latest VYBE <span aria-hidden="true">↓</span></a></nav><main id="content">
+ <section class="page-shell page-hero"><div class="reveal"><div class="eyebrow">Everything VYBE can do</div><h1 class="headline">One music app. Many ways to listen.</h1><p class="lead">Discovery, personal library, local playback, downloads, synchronized lyrics, queue control and deep personalization — wrapped in VYBE's Material 3 interface.</p><div class="hero-actions"><a class="button button-filled" href="https://github.com/anshdeepofficial1/VYBE/releases/latest" data-download>Download VYBE</a><a class="button button-outline" href="#experience">See the UI</a></div></div><div class="page-hero-art reveal delay-1"><div class="page-orb"></div></div></section>
+ <section class="page-shell section compact"><div class="section-heading reveal"><div class="eyebrow">Feature set</div><h2 class="headline">Designed around the whole listening journey.</h2></div><div class="feature-list"><article class="feature-row reveal"><div class="icon-chip">01</div><div><h3>Discover & search</h3><p>Search songs, albums, movies and artists through the YouTube Music catalog. Explore latest releases, Quick Picks and recommendations without needing to sign in.</p></div><span class="arrow">›</span></article><article class="feature-row reveal"><div class="icon-chip">02</div><div><h3>YouTube Music connection</h3><p>Connect an account for playlists, liked music, listening history and personalized discovery while keeping the app usable without an account.</p></div><span class="arrow">›</span></article><article class="feature-row reveal"><div class="icon-chip">03</div><div><h3>Unified library</h3><p>Browse downloads, songs, albums, artists, playlists, folders and liked music from one library, including music already stored on the device.</p></div><span class="arrow">›</span></article><article class="feature-row reveal"><div class="icon-chip">04</div><div><h3>Offline downloads</h3><p>Download supported tracks, view progress in-app and through Android notifications, then play your downloaded music offline.</p></div><span class="arrow">›</span></article><article class="feature-row reveal"><div class="icon-chip">05</div><div><h3>Synced lyrics</h3><p>Load synchronized lyrics automatically when available, follow the current line and optionally edit, translate or romanize lyrics with your configured AI provider.</p></div><span class="arrow">›</span></article><article class="feature-row reveal"><div class="icon-chip">06</div><div><h3>Playback & queue</h3><p>Background playback, Android media controls, queue management, shuffle, repeat, crossfade and configurable notification actions.</p></div><span class="arrow">›</span></article><article class="feature-row reveal"><div class="icon-chip">07</div><div><h3>Material You personalization</h3><p>Light, dark and system themes, dynamic color support, customizable navigation, corners, artwork quality, carousel style and playback behavior.</p></div><span class="arrow">›</span></article><article class="feature-row reveal"><div class="icon-chip">08</div><div><h3>History & statistics</h3><p>Review listening history and statistics for songs, albums, artists and genres, and generate a Daily Mix using your configured AI provider.</p></div><span class="arrow">›</span></article></div></section>
+-<section class="page-shell section" id="experience"><div class="section-heading center reveal"><div class="eyebrow">The VYBE experience</div><h2 class="headline">Real screens. Same visual language.</h2><p>The website mirrors the rounded, layered Material 3 feel used throughout the Android app.</p></div><div class="screenshot-rail"><figure class="screen-card reveal"><img src="vybe-welcome-02fa8ec6f7.webp" alt="VYBE welcome screen" loading="lazy"><figcaption><strong>Welcome</strong><span>Clean onboarding</span></figcaption></figure><figure class="screen-card reveal delay-1"><img src="vybe-home-e5787e90c1.webp" alt="VYBE home screen" loading="lazy"><figcaption><strong>Home</strong><span>Personalized discovery</span></figcaption></figure><figure class="screen-card reveal delay-2"><img src="vybe-search-69a2c3d6ac.webp" alt="VYBE search screen" loading="lazy"><figcaption><strong>Search</strong><span>Catalog discovery</span></figcaption></figure><figure class="screen-card reveal delay-3"><img src="vybe-player-a5fe2a7a35.webp" alt="VYBE player screen" loading="lazy"><figcaption><strong>Player</strong><span>Immersive playback</span></figcaption></figure></div></section>
++<section class="page-shell section" id="experience"><div class="section-heading center reveal"><div class="eyebrow">The VYBE experience</div><h2 class="headline">Real screens. Same visual language.</h2><p>The website mirrors the rounded, layered Material 3 feel used throughout the Android app.</p></div><div class="screenshot-rail"><figure class="screen-card reveal"><img src="https://raw.githubusercontent.com/anshdeepofficial1/VYBE/main/docs/screenshots/vybe-welcome.png" alt="VYBE welcome screen" loading="lazy"><figcaption><strong>Welcome</strong><span>Clean onboarding</span></figcaption></figure><figure class="screen-card reveal delay-1"><img src="https://raw.githubusercontent.com/anshdeepofficial1/VYBE/main/docs/screenshots/vybe-home.png" alt="VYBE home screen" loading="lazy"><figcaption><strong>Home</strong><span>Personalized discovery</span></figcaption></figure><figure class="screen-card reveal delay-2"><img src="https://raw.githubusercontent.com/anshdeepofficial1/VYBE/main/docs/screenshots/vybe-search.png" alt="VYBE search screen" loading="lazy"><figcaption><strong>Search</strong><span>Catalog discovery</span></figcaption></figure><figure class="screen-card reveal delay-3"><img src="https://raw.githubusercontent.com/anshdeepofficial1/VYBE/main/docs/screenshots/vybe-player.png" alt="VYBE player screen" loading="lazy"><figcaption><strong>Player</strong><span>Immersive playback</span></figcaption></figure></div></section>
+ <section class="page-shell section compact"><div class="cta-panel reveal"><div class="eyebrow on-dark">Try the experience</div><h2>Ready to put VYBE on your phone?</h2><p>Get the latest official APK directly from the project's GitHub Release.</p><div class="hero-actions"><a class="button button-filled inverted" href="https://github.com/anshdeepofficial1/VYBE/releases/latest" data-download>Download VYBE</a><a class="button button-outline on-dark-button" href="help.html">Installation help</a></div></div></section>
+ </main><footer class="footer">
+   <div class="page-shell footer-grid">
+--- a/Website/index.html
++++ b/Website/index.html
+@@ -53,13 +53,13 @@
+     <div class="hero-stage">
+       <div class="hero-halo"></div>
+       <button class="phone phone-left phone-button" type="button" data-screen-id="home" aria-pressed="false" aria-label="Preview VYBE Home screen">
+-        <div class="phone-screen"><img src="vybe-home-e5787e90c1.webp" alt="VYBE personalized home screen" loading="lazy" decoding="async" fetchpriority="low"></div><span class="screen-label">Home</span>
++        <div class="phone-screen"><img src="https://raw.githubusercontent.com/anshdeepofficial1/VYBE/main/docs/screenshots/vybe-home.png" alt="VYBE personalized home screen" loading="lazy" decoding="async" fetchpriority="low"></div><span class="screen-label">Home</span>
+       </button>
+       <button class="phone phone-main phone-button" type="button" data-screen-id="search" aria-pressed="false" aria-label="Preview VYBE Search screen">
+-        <div class="phone-screen"><img src="vybe-search-69a2c3d6ac.webp" alt="VYBE music search screen" loading="eager" decoding="async" fetchpriority="high"></div><span class="screen-label">Search</span>
++        <div class="phone-screen"><img src="https://raw.githubusercontent.com/anshdeepofficial1/VYBE/main/docs/screenshots/vybe-search.png" alt="VYBE music search screen" loading="eager" decoding="async" fetchpriority="high"></div><span class="screen-label">Search</span>
+       </button>
+       <button class="phone phone-right phone-button" type="button" data-screen-id="player" aria-pressed="false" aria-label="Preview VYBE Player screen">
+-        <div class="phone-screen"><img src="vybe-player-a5fe2a7a35.webp" alt="VYBE full screen music player" loading="lazy" decoding="async" fetchpriority="low"></div><span class="screen-label">Player</span>
++        <div class="phone-screen"><img src="https://raw.githubusercontent.com/anshdeepofficial1/VYBE/main/docs/screenshots/vybe-player.png" alt="VYBE full screen music player" loading="lazy" decoding="async" fetchpriority="low"></div><span class="screen-label">Player</span>
+       </button>
+       <div class="floating-pill one"><div class="wave"><i></i><i></i><i></i><i></i><i></i></div><div><strong>Made for your VYBE</strong><span>Personalized discovery</span></div></div>
+       <div class="floating-pill two"><div><strong>Synced lyrics</strong><span>Words, right on time</span></div></div>
+@@ -83,5 +83,4 @@
+ <button class="material-fab" id="backToTop" aria-label="Back to top"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 5 7 7-1.4 1.4-4.6-4.6V20h-2V8.8l-4.6 4.6L5 12l7-7Z"/></svg></button>
+ <div class="toast" id="toast" role="status" aria-live="polite"></div>
+ <script src="script.js" defer></script>
+-<script src="preview.js" defer></script>
+ </body></html>
+\ No newline at end of file
+--- a/Website/script.js
++++ b/Website/script.js
+@@ -79,6 +79,53 @@
+     document.querySelectorAll('.reveal').forEach((el) => el.classList.add('visible'));
+   }
+ 
++  const screenData = {
++    home: {
++      eyebrow: 'Made for your VYBE',
++      title: 'Home',
++      description: 'Personalized discovery with Quick Picks, mixes and recommendations based on your listening.'
++    },
++    search: {
++      eyebrow: 'Fast discovery',
++      title: 'Search',
++      description: 'Find songs, albums, artists and releases quickly with a clean Material 3 discovery experience.'
++    },
++    player: {
++      eyebrow: 'Synced playback',
++      title: 'Player',
++      description: 'Immersive playback with synced lyrics, queue controls and a focused now-playing experience.'
++    }
++  };
++
++  const heroStage = document.querySelector('.hero-stage');
++  const phoneButtons = Array.from(document.querySelectorAll('.phone-button'));
++  const screenEyebrow = document.getElementById('screenEyebrow');
++  const screenTitle = document.getElementById('screenTitle');
++  const screenDescription = document.getElementById('screenDescription');
++
++  function setActiveScreen(id) {
++    if (!heroStage || !screenData[id]) return;
++    heroStage.dataset.active = id;
++    phoneButtons.forEach((button) => {
++      const active = button.dataset.screenId === id;
++      button.setAttribute('aria-pressed', String(active));
++    });
++    if (screenEyebrow) screenEyebrow.textContent = screenData[id].eyebrow;
++    if (screenTitle) screenTitle.textContent = screenData[id].title;
++    if (screenDescription) screenDescription.textContent = screenData[id].description;
++  }
++
++  if (heroStage && phoneButtons.length) {
++    setActiveScreen('search');
++    phoneButtons.forEach((button) => {
++      button.addEventListener('mouseenter', () => {
++        if (window.matchMedia('(hover: hover)').matches) setActiveScreen(button.dataset.screenId);
++      });
++      button.addEventListener('focus', () => setActiveScreen(button.dataset.screenId));
++      button.addEventListener('click', () => setActiveScreen(button.dataset.screenId));
++    });
++  }
++
+   backToTop?.addEventListener('click', () => window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' }));
+   const toggleFab = () => {
+     if (!backToTop) return;
+@@ -89,18 +136,13 @@
+   window.addEventListener('resize', toggleFab);
+ 
+   const faqSearch = document.getElementById('faqSearch');
+-  let faqTimer;
+   faqSearch?.addEventListener('input', () => {
+-    clearTimeout(faqTimer);
+-    faqTimer = setTimeout(filterFaq, 120);
+-  });
+-  function filterFaq() {
+     const term = faqSearch.value.trim().toLowerCase();
+     document.querySelectorAll('.faq-item').forEach((item) => {
+       const text = item.textContent.toLowerCase();
+       item.hidden = !!term && !text.includes(term);
+     });
+-  }
++  });
+ 
+   function humanSize(bytes) {
+     if (!Number.isFinite(bytes)) return 'ARM64 APK';
+@@ -154,42 +196,21 @@
+     return blocks.join('');
+   }
+ 
+-  async function latestRelease() {
+-    const key = 'vybe-release:' + releaseApi;
++  async function hydrateRelease() {
++    const versionTargets = document.querySelectorAll('[data-version]');
++    versionTargets.forEach((el) => { if (!el.textContent.trim()) el.textContent = defaultVersion; });
++
+     try {
+-      const cached = JSON.parse(sessionStorage.getItem(key));
+-      if (cached?.expires > Date.now() && cached.release) return cached.release;
+-    } catch { /* Storage may be disabled. */ }
+-
+-    const controller = new AbortController();
+-    const timer = setTimeout(() => controller.abort(), 5000);
+-    try {
++      const controller = new AbortController();
++      const abortTimer = setTimeout(() => controller.abort(), 5000);
+       const response = await fetch(releaseApi, {
+         headers: { Accept: 'application/vnd.github+json' },
+         signal: controller.signal
+       });
++      clearTimeout(abortTimer);
+       if (!response.ok) throw new Error(`GitHub API ${response.status}`);
+-      const { tag_name, html_url, published_at, body, assets } = await response.json();
+-      const release = {
+-        tag_name, html_url, published_at, body,
+-        assets: Array.isArray(assets) ? assets.map(({ name, size, browser_download_url }) =>
+-          ({ name, size, browser_download_url })) : []
+-      };
+-      try {
+-        sessionStorage.setItem(key, JSON.stringify({ expires: Date.now() + 60000, release }));
+-      } catch { /* Cache writes are optional. */ }
+-      return release;
+-    } finally {
+-      clearTimeout(timer);
+-    }
+-  }
+-
+-  async function hydrateRelease() {
+-    const versionTargets = document.querySelectorAll('[data-version]');
+-    versionTargets.forEach((el) => { if (!el.textContent.trim()) el.textContent = defaultVersion; });
+-
+-    try {
+-      const release = await latestRelease();
++      const release = await response.json();
++
+       const version = release.tag_name || defaultVersion;
+       const assets = Array.isArray(release.assets) ? release.assets : [];
+       const apkAsset = assets.find((asset) => /arm64|arm64-v8a/i.test(asset.name) && /\.apk$/i.test(asset.name)) || assets.find((asset) => /\.apk$/i.test(asset.name));
+--- a/Website/vercel.json
++++ b/Website/vercel.json
+@@ -5,14 +5,6 @@
+     { "source": "/watch", "destination": "/play.html" }
+   ],
+   "headers": [
+-    {
+-      "source": "/vybe-:name([a-z]+)-:hash([0-9a-f]{10}).webp",
+-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }]
+-    },
+-    {
+-      "source": "/:asset(script.js|preview.js|styles.css)",
+-      "headers": [{ "key": "Cache-Control", "value": "public, max-age=0, must-revalidate" }]
+-    },
+     {
+       "source": "/(.*)",
+       "headers": [
+--- a/app/src/main/java/com/theveloper/pixelplay/presentation/screens/OnlineSearchScreen.kt
++++ b/app/src/main/java/com/theveloper/pixelplay/presentation/screens/OnlineSearchScreen.kt
+@@ -91,12 +91,14 @@
+     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+     val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
+     val isYouTubeMusicConnected by viewModel.isYouTubeMusicConnected.collectAsStateWithLifecycle()
++    val accountInterestLabels by viewModel.accountInterestLabels.collectAsStateWithLifecycle()
+     val discoveryTitle by viewModel.discoveryTitle.collectAsStateWithLifecycle()
+     val chartTracks by viewModel.chartTracks.collectAsStateWithLifecycle()
+     val discoveryDetail by viewModel.discoveryDetail.collectAsStateWithLifecycle()
+     val discoveryArtists by viewModel.discoveryArtists.collectAsStateWithLifecycle()
+     val querySuggestions by viewModel.querySuggestions.collectAsStateWithLifecycle()
+     val searchError by viewModel.searchError.collectAsStateWithLifecycle()
++    val favoriteSongIds by playerViewModel.favoriteSongIds.collectAsStateWithLifecycle()
+ 
+     var query by rememberSaveable { mutableStateOf("") }
+     // This is intentionally not saveable: returning to Explore must start with the
+@@ -1159,7 +1161,6 @@
+ 
+     // â”€â”€ Song Context Bottom Sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
+     contextMenuSong?.let { song ->
+-        val favoriteSongIds by playerViewModel.favoriteSongIds.collectAsStateWithLifecycle()
+         SongContextBottomSheet(
+             song = song,
+             sheetState = contextMenuSheetState,
+--- a/app/src/main/java/com/theveloper/pixelplay/presentation/viewmodel/OnlineSearchViewModel.kt
++++ b/app/src/main/java/com/theveloper/pixelplay/presentation/viewmodel/OnlineSearchViewModel.kt
+@@ -50,12 +50,6 @@
+     ARTISTS
+ }
+ 
+-private val PARENTHESIZED = Regex("\\([^)]*\\)")
+-private val BRACKETED = Regex("\\[[^]]*]")
+-private val TRACK_PUNCTUATION = Regex("[^\\p{L}\\p{N} ]")
+-private val WHITESPACE = Regex("\\s+")
+-private val NON_ALPHANUMERIC = Regex("[^\\p{L}\\p{N}]+")
+-
+ /**
+  * Normalized identity of a recording. The same song is routinely published under several video
+  * ids (album, single, topic channel, regional re-upload) and YouTube Music treats those as
+@@ -65,10 +59,10 @@
+ internal fun trackKeyOf(title: String, artist: String): String {
+     fun normalize(value: String): String = value
+         .lowercase()
+-        .replace(PARENTHESIZED, " ")
+-        .replace(BRACKETED, " ")
+-        .replace(TRACK_PUNCTUATION, " ")
+-        .replace(WHITESPACE, " ")
++        .replace(Regex("\\([^)]*\\)"), " ")
++        .replace(Regex("\\[[^]]*]"), " ")
++        .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
++        .replace(Regex("\\s+"), " ")
+         .trim()
+ 
+     val leadArtist = artist.substringBefore(",").substringBefore("&").trim()
+@@ -624,9 +618,6 @@
+ 
+     /** Loads an idle-screen discovery feed without turning the chip into a search query. */
+     fun selectDiscovery(label: String) {
+-        // Discovery also uses searchJob, but must never suppress a typed query.
+-        currentQuery = ""
+-        suggestionJob?.cancel()
+         searchJob?.cancel()
+         when (label) {
+             "Best for You", "Trending" -> {
+@@ -730,11 +721,8 @@
+     }
+ 
+     fun search(query: String, debounce: Boolean = true) {
++        searchJob?.cancel()
+         val trimmed = query.trim()
+-        // Explicit submit can still skip a pending debounce or retry a failed search.
+-        if (debounce && trimmed == currentQuery && searchJob?.isActive == true) return
+-        searchJob?.cancel()
+-        suggestionJob?.cancel()
+         if (trimmed.isBlank()) {
+             clearSearch()
+             return
+@@ -776,18 +764,13 @@
+ 
+                     // Await the primary YouTube search first. It is usually much faster than Saavn.
+                     val youtubeResult = withTimeoutOrNull(10_000L) { youtubeRequest.await() }
+-                        ?: run {
+-                            youtubeRequest.cancel()
+-                            YouTubeSearchResult()
+-                        }
+-                    val primarySongs = rankSearchSongs(trimmed, youtubeResult.songs, retainRelated = true)
+-                    val primaryAlbums = rankSearchAlbums(trimmed, youtubeResult.albums)
++                        ?: YouTubeSearchResult()
+ 
+                     // If YouTube returned results, we can show them immediately.
+                     if (youtubeResult.songs.isNotEmpty() || youtubeResult.videos.isNotEmpty() || youtubeResult.albums.isNotEmpty() || youtubeResult.artists.isNotEmpty()) {
+                         if (currentQuery == trimmed) {
+-                            _searchResultsSongs.value = primarySongs
+-                            _searchResultsAlbums.value = primaryAlbums
++                            _searchResultsSongs.value = rankSearchSongs(trimmed, youtubeResult.songs, retainRelated = true)
++                            _searchResultsAlbums.value = rankSearchAlbums(trimmed, youtubeResult.albums)
+                             _searchResultsArtists.value = rankSearchArtists(
+                                 trimmed, youtubeResult.artists, youtubeResult.songs
+                             )
+@@ -796,33 +779,32 @@
+                                 _searchResultsSongs.value,
+                             )
+                             _isLoading.value = false
++                            warmTopResults(_searchResultsSongs.value)
+                         }
+                     }
+ 
+                     // A fallback provider must not inject a second same-title recording into a
+                     // successful YouTube Music result set. Use it only when YouTube has no songs.
+                     val fallbackSongs = if (youtubeResult.songs.isEmpty()) {
+-                        (withTimeoutOrNull(3_500L) { fallbackRequest.await() } ?: run {
+-                            fallbackRequest.cancel()
+-                            emptyList()
+-                        })
++                        withTimeoutOrNull(3_500L) { fallbackRequest.await() }
++                            .orEmpty()
+                             .let { rankSearchSongs(trimmed, it, retainRelated = false) }
+                     } else {
+                         fallbackRequest.cancel()
+                         emptyList()
+                     }
+ 
+-                    val songs = primarySongs.ifEmpty { fallbackSongs }
+-                    if (currentQuery == trimmed) warmTopResults(songs)
+                     youtubeResult.copy(
+-                        albums = primaryAlbums,
+-                        songs = songs,
++                        songs = rankSearchSongs(trimmed, youtubeResult.songs, retainRelated = true)
++                            .plus(fallbackSongs)
++                            .distinctBy { it.id }
+                     )
+                 }
+                 if (currentQuery != trimmed) return@launch
+                 val rankedResult = result.copy(
+                     videos = rankSearchSongs(trimmed, result.videos, retainRelated = true)
+                         .map { it.copy(isMusicVideo = true) },
++                    albums = rankSearchAlbums(trimmed, result.albums),
+                     artists = rankSearchArtists(trimmed, result.artists, result.songs + result.videos),
+                 )
+                 if (rankedResult.songs.isNotEmpty() || rankedResult.videos.isNotEmpty() || rankedResult.albums.isNotEmpty() || rankedResult.artists.isNotEmpty()) {
+@@ -832,6 +814,7 @@
+                 _searchResultsAlbums.value = rankedResult.albums
+                 _searchResultsArtists.value = rankedResult.artists
+                 _searchTopResult.value = resolveSearchTopResult(rankedResult.topResult, rankedResult.songs)
++                warmTopResults(_searchResultsSongs.value)
+                 loadSuggestions(trimmed)
+             } catch (cancelled: CancellationException) {
+                 // A newer query superseded this request. Cancellation is expected and
+@@ -889,7 +872,7 @@
+         retainRelated: Boolean,
+     ): List<Song> {
+         val normalizedQuery = query.trim().lowercase()
+-        val tokens = normalizedQuery.split(WHITESPACE).filter { it.length > 1 }
++        val tokens = normalizedQuery.split(Regex("\\s+")).filter { it.length > 1 }
+         return songs.filter { isDisplayableMusicSong(it, normalizedQuery) }.distinctBy { it.id }
+             .distinctByTrack()
+             .mapNotNull { song ->
+@@ -927,7 +910,7 @@
+ 
+     private fun rankSearchAlbums(query: String, albums: List<YouTubeAlbum>): List<YouTubeAlbum> {
+         val normalizedQuery = query.trim().lowercase()
+-        val tokens = normalizedQuery.split(WHITESPACE).filter { it.length > 1 }
++        val tokens = normalizedQuery.split(Regex("\\s+")).filter { it.length > 1 }
+         return albums
+             .filter { album ->
+                 album.browseId.isNotBlank() && album.title.isNotBlank() &&
+@@ -962,8 +945,8 @@
+         matchedTracks: List<Song> = emptyList(),
+     ): List<YouTubeArtist> {
+         val wanted = query.trim().lowercase()
+-        val wantedCompact = wanted.replace(NON_ALPHANUMERIC, "")
+-        val tokens = wanted.split(WHITESPACE).filter { it.length > 1 }
++        val wantedCompact = wanted.replace(Regex("[^\\p{L}\\p{N}]+"), "")
++        val tokens = wanted.split(Regex("\\s+")).filter { it.length > 1 }
+         val linkedArtistIds = matchedTracks.flatMap(Song::artists)
+             .mapNotNull { it.remoteBrowseId?.takeIf(String::isNotBlank) }
+             .toSet()
+@@ -976,7 +959,7 @@
+             .distinctBy { it.browseId }
+             .sortedByDescending { artist ->
+                 val name = artist.name.trim().lowercase()
+-                val compactName = name.replace(NON_ALPHANUMERIC, "")
++                val compactName = name.replace(Regex("[^\\p{L}\\p{N}]+"), "")
+                 val base = when {
+                     compactName == wantedCompact && !artist.subscriberCount.isNullOrBlank() -> 400_000
+                     compactName == wantedCompact && artist.browseId in linkedArtistIds -> 350_000
+@@ -996,7 +979,7 @@
+         // A full artist-name query should resolve to the canonical provider entity,
+         // not a grid of fan/re-upload channels carrying the same keywords.
+         return ranked.filter { artist ->
+-            artist.name.lowercase().replace(NON_ALPHANUMERIC, "") == wantedCompact
++            artist.name.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), "") == wantedCompact
+         }.takeIf { it.isNotEmpty() }
+             ?.take(1)
+             ?: ranked.take(8)
+--- a/wear/src/main/java/com/theveloper/pixelplay/data/WearFavoriteSyncRepository.kt
++++ b/wear/src/main/java/com/theveloper/pixelplay/data/WearFavoriteSyncRepository.kt
+@@ -104,17 +104,16 @@
+     }
+ 
+     suspend fun applyFavoriteSyncResponse(response: WearFavoriteSyncResponse) {
+-        // Keep batches below the SQLite bind limit. Repeated IDs need ordered acknowledgements.
+-        response.states.chunked(500).forEach { batch ->
+-            if (batch.distinctBy { it.songId }.size != batch.size) {
+-                batch.forEach { entry ->
+-                    localSongDao.applyPhoneFavorite(listOf(entry.songId), entry.isFavorite)
+-                }
++        response.states.forEach { entry ->
++            val localSong = localSongDao.getSongById(entry.songId) ?: return@forEach
++            if (localSong.favoriteSyncPending && localSong.isFavorite != entry.isFavorite) {
+                 return@forEach
+             }
+-            for ((favorite, ids) in batch.groupBy({ it.isFavorite }, { it.songId })) {
+-                localSongDao.applyPhoneFavorite(ids, favorite)
+-            }
++            localSongDao.updateFavoriteState(
++                songId = entry.songId,
++                isFavorite = entry.isFavorite,
++                favoriteSyncPending = false,
++            )
+         }
+     }
+ 
+--- a/wear/src/main/java/com/theveloper/pixelplay/data/local/LocalSongDao.kt
++++ b/wear/src/main/java/com/theveloper/pixelplay/data/local/LocalSongDao.kt
+@@ -34,15 +34,6 @@
+     )
+     suspend fun updateFavoriteState(songId: String, isFavorite: Boolean, favoriteSyncPending: Boolean)
+ 
+-    // Check pending edits and apply the phone state in the same statement.
+-    @Query("""
+-        UPDATE local_songs SET isFavorite = :isFavorite, favoriteSyncPending = 0
+-        WHERE songId IN (:songIds)
+-          AND (favoriteSyncPending = 0 OR isFavorite = :isFavorite)
+-          AND (favoriteSyncPending != 0 OR isFavorite != :isFavorite)
+-    """)
+-    suspend fun applyPhoneFavorite(songIds: List<String>, isFavorite: Boolean)
+-
+     @Query("UPDATE local_songs SET favoriteSyncPending = :favoriteSyncPending WHERE songId = :songId")
+     suspend fun updateFavoritePending(songId: String, favoriteSyncPending: Boolean)
+ 

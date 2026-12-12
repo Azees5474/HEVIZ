@@ -1,5 +1,7 @@
 package com.theveloper.pixelplay.data.repository
 
+import com.theveloper.pixelplay.data.language.SongLanguage
+import com.theveloper.pixelplay.data.language.SongLanguageCache
 import com.theveloper.pixelplay.data.model.Song
 import com.theveloper.pixelplay.data.database.OnlineSongCacheDao
 import com.theveloper.pixelplay.data.database.toOnlineSongCacheEntity
@@ -26,6 +28,7 @@ class OnlineMusicRepository @Inject constructor(
     private val saavnEngine: JioSaavnEngine,
     private val onlineSongCacheDao: OnlineSongCacheDao,
     private val userPreferencesRepository: com.theveloper.pixelplay.data.preferences.UserPreferencesRepository,
+    private val songLanguageCache: SongLanguageCache,
 ) {
     suspend fun getYouTubeMusicHome(region: String = "IN"): List<YouTubeHomeShelf> =
         youTubeEngine.getHomeShelves(normalizedRegion(region))
@@ -125,16 +128,47 @@ class OnlineMusicRepository @Inject constructor(
     }
 
     
-    private suspend fun filterAndPrioritizeRecommendations(songs: List<Song>): List<Song> {
+    private suspend fun filterAndPrioritizeRecommendations(
+        songs: List<Song>,
+        seedLanguage: SongLanguage? = null,
+    ): List<Song> {
         val blocked = userPreferencesRepository.blockedArtists.first().map { it.lowercase() }
         val preferred = userPreferencesRepository.preferredArtists.first().map { it.lowercase() }
-        
-        return songs.filter { song ->
+        val preferredLanguages = SongLanguage.fromPreferenceSet(
+            runCatching { userPreferencesRepository.preferredLanguagesFlow.first() }.getOrDefault(emptySet())
+        )
+
+        val unblocked = songs.filter { song ->
             val songArtist = song.artist.lowercase()
             blocked.none { songArtist.contains(it) }
-        }.sortedByDescending { song ->
+        }
+        if (unblocked.isEmpty()) return unblocked
+
+        return unblocked.sortedByDescending { song ->
             val songArtist = song.artist.lowercase()
-            if (preferred.any { songArtist.contains(it) }) 1 else 0
+            val artistScore = if (preferred.any { songArtist.contains(it) }) 40 else 0
+            val detected = songLanguageCache.getCachedOrDetectSync(song)
+            val langScore = when {
+                seedLanguage != null && seedLanguage != SongLanguage.UNKNOWN && seedLanguage != SongLanguage.INSTRUMENTAL -> {
+                    when {
+                        detected.primary == seedLanguage -> 75
+                        detected.isMultilingual && detected.secondary == seedLanguage -> 45
+                        preferredLanguages.isNotEmpty() && detected.matchesAny(preferredLanguages) -> 15
+                        detected.primary != SongLanguage.UNKNOWN && detected.primary != SongLanguage.INSTRUMENTAL -> -45
+                        else -> 0
+                    }
+                }
+                preferredLanguages.isNotEmpty() -> {
+                    when {
+                        detected.primary in preferredLanguages -> 50
+                        detected.isMultilingual && detected.secondary != null && detected.secondary in preferredLanguages -> 30
+                        detected.primary != SongLanguage.UNKNOWN && detected.primary != SongLanguage.INSTRUMENTAL -> -35
+                        else -> 0
+                    }
+                }
+                else -> 0
+            }
+            artistScore + langScore
         }
     }
 
@@ -150,6 +184,24 @@ suspend fun getFastPersonalizedDiscovery(interestLabels: List<String>): List<Son
         )
 
         if (moods.isEmpty()) {
+            val preferredLangs = SongLanguage.fromPreferenceSet(
+                runCatching { userPreferencesRepository.preferredLanguagesFlow.first() }.getOrDefault(emptySet())
+            )
+            val regionalTargets = preferredLangs.filter { it != SongLanguage.ENGLISH && it != SongLanguage.OTHER }
+            if (regionalTargets.isNotEmpty()) {
+                val langTracks = regionalTargets.take(3).map { lang ->
+                    async(Dispatchers.IO) {
+                        runCatching {
+                            youTubeEngine.searchMusicStructured("${lang.displayName} hit songs", region).songs
+                        }.getOrDefault(emptyList())
+                    }
+                }.map { it.await() }.flatten()
+                    .filter(::isUsefulDiscoverySong)
+                    .distinctBy(Song::id)
+                if (langTracks.isNotEmpty()) {
+                    return@coroutineScope filterAndPrioritizeRecommendations(langTracks.take(50))
+                }
+            }
             return@coroutineScope getTrendingTracks(region)
         }
 
@@ -212,12 +264,11 @@ suspend fun getFastPersonalizedDiscovery(interestLabels: List<String>): List<Son
     suspend fun getTrendingTracks(region: String = "IN"): List<Song> = withContext(Dispatchers.IO) {
         val tracks = youTubeEngine.getTrendingTracks(normalizedRegion(region))
         val blocked = userPreferencesRepository.blockedArtists.first().map(String::lowercase)
-        // Official provider rank is authoritative. User preferences may remove blocked artists,
-        // but must never reorder a chart and turn it into a personalised shelf.
-        tracks.map { it.toSong() }.filter { song ->
+        val unblocked = tracks.map { it.toSong() }.filter { song ->
             val artist = song.artist.lowercase()
             blocked.none(artist::contains)
         }
+        filterAndPrioritizeRecommendations(unblocked)
     }
 
     suspend fun getLatestReleases(region: String = "IN"): List<Song> = withContext(Dispatchers.IO) {
@@ -262,13 +313,17 @@ suspend fun getFastPersonalizedDiscovery(interestLabels: List<String>): List<Son
             }
         }
 
+        val seedLanguage = songLanguageCache.detectAsync(seed).primary
         val continuation = keepSeedStyle(seed, providerContinuation + relatedFallback)
         val rawList = listOf(seed) + continuation
             .filterNot { it.id == seed.id }
             .distinctBy { it.id }
             .take(49)
-            
-        filterAndPrioritizeRecommendations(rawList)
+
+        listOf(seed) + filterAndPrioritizeRecommendations(
+            songs = rawList.drop(1),
+            seedLanguage = seedLanguage,
+        )
     }
 
     /**

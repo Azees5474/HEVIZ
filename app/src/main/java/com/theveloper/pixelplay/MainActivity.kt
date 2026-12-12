@@ -331,20 +331,27 @@ class MainActivity : ComponentActivity() {
                 }
             }
 
-            // Sync Trigger: When we are NOT showing setup (meaning permissions are good and setup is done)
+            // Sync Trigger: Defer sync & telemetry slightly so the first frame paints immediately.
             LaunchedEffect(showSetupScreen) {
                 if (showSetupScreen == false) {
-                     LogUtils.i("MainActivity", "Setup complete/skipped and permissions valid. Starting sync.")
-                     mainViewModel.startSync()
-                     InstallTelemetry.recordIfDue(this@MainActivity)
+                    delay(1_200L)
+                    LogUtils.i("MainActivity", "Setup complete/skipped and permissions valid. Starting sync.")
+                    mainViewModel.startSync()
+                    InstallTelemetry.recordIfDue(this@MainActivity)
                 }
             }
 
-            // Check for crash log when app starts
+            // Check for crash log off the main thread after first frame.
             LaunchedEffect(Unit) {
-                if (!isBenchmarkMode && CrashHandler.hasCrashLog()) {
-                    crashLogData = CrashHandler.getCrashLog()
-                    showCrashReportDialog = true
+                if (!isBenchmarkMode) {
+                    delay(800L)
+                    val crashData = kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        if (CrashHandler.hasCrashLog()) CrashHandler.getCrashLog() else null
+                    }
+                    if (crashData != null) {
+                        crashLogData = crashData
+                        showCrashReportDialog = true
+                    }
                 }
             }
 
@@ -417,21 +424,8 @@ class MainActivity : ComponentActivity() {
                     immersiveArtwork = showImmersiveArtwork,
                     glassControls = glassControls
                 ) {
-                    var contentVisible by remember { mutableStateOf(false) }
-                    val contentAlpha by animateFloatAsState(
-                        targetValue = if (contentVisible) 1f else 0f,
-                        animationSpec = tween(600, easing = LinearOutSlowInEasing),
-                        label = "AppContentAlpha"
-                    )
-
-                    LaunchedEffect(Unit) {
-                        // Delay slightly to ensure first frame layout is done behind Splash
-                        delay(100)
-                        contentVisible = true
-                    }
-
                     Surface(
-                        modifier = Modifier.fillMaxSize().graphicsLayer { alpha = contentAlpha },
+                        modifier = Modifier.fillMaxSize(),
                         color = if (showImmersiveArtwork) {
                             // Cross-fade instead of a hard switch: Gesture Blur starts as the
                             // opaque Material background and thins out as the player rises.
@@ -1362,7 +1356,7 @@ class MainActivity : ComponentActivity() {
                                     if (downloaded != null) {
                                         val installerOpened = updateService.launchInstaller(this@MainActivity, downloaded)
                                         if (!installerOpened) {
-                                            updateMessage = "Allow VYBE to install apps, then return and tap Install update again."
+                                            updateMessage = "Allow HEVIZ to install apps, then return and tap Install update again."
                                         }
                                     } else if (!isUpdateDownloading) {
                                         scope.launch {

@@ -50,6 +50,12 @@ enum class OnlineSearchFilter {
     ARTISTS
 }
 
+private val PARENTHESIZED = Regex("\\([^)]*\\)")
+private val BRACKETED = Regex("\\[[^]]*]")
+private val TRACK_PUNCTUATION = Regex("[^\\p{L}\\p{N} ]")
+private val WHITESPACE = Regex("\\s+")
+private val NON_ALPHANUMERIC = Regex("[^\\p{L}\\p{N}]+")
+
 /**
  * Normalized identity of a recording. The same song is routinely published under several video
  * ids (album, single, topic channel, regional re-upload) and YouTube Music treats those as
@@ -59,10 +65,10 @@ enum class OnlineSearchFilter {
 internal fun trackKeyOf(title: String, artist: String): String {
     fun normalize(value: String): String = value
         .lowercase()
-        .replace(Regex("\\([^)]*\\)"), " ")
-        .replace(Regex("\\[[^]]*]"), " ")
-        .replace(Regex("[^\\p{L}\\p{N} ]"), " ")
-        .replace(Regex("\\s+"), " ")
+        .replace(PARENTHESIZED, " ")
+        .replace(BRACKETED, " ")
+        .replace(TRACK_PUNCTUATION, " ")
+        .replace(WHITESPACE, " ")
         .trim()
 
     val leadArtist = artist.substringBefore(",").substringBefore("&").trim()
@@ -109,6 +115,8 @@ class OnlineSearchViewModel @Inject constructor(
     private val playbackStatsRepository: PlaybackStatsRepository,
     private val spotifyAccountRepository: SpotifyAccountRepository,
     private val searchDiscoveryCache: com.theveloper.pixelplay.data.cache.SearchDiscoveryCache,
+    private val songLanguageDetector: com.theveloper.pixelplay.data.language.SongLanguageDetector,
+    private val songLanguageCache: com.theveloper.pixelplay.data.language.SongLanguageCache,
 ) : ViewModel() {
 
     private val _searchFilter = MutableStateFlow(OnlineSearchFilter.ALL)
@@ -618,6 +626,9 @@ class OnlineSearchViewModel @Inject constructor(
 
     /** Loads an idle-screen discovery feed without turning the chip into a search query. */
     fun selectDiscovery(label: String) {
+        // Discovery also uses searchJob, but must never suppress a typed query.
+        currentQuery = ""
+        suggestionJob?.cancel()
         searchJob?.cancel()
         when (label) {
             "Best for You", "Trending" -> {
@@ -721,8 +732,11 @@ class OnlineSearchViewModel @Inject constructor(
     }
 
     fun search(query: String, debounce: Boolean = true) {
-        searchJob?.cancel()
         val trimmed = query.trim()
+        // Explicit submit can still skip a pending debounce or retry a failed search.
+        if (debounce && trimmed == currentQuery && searchJob?.isActive == true) return
+        searchJob?.cancel()
+        suggestionJob?.cancel()
         if (trimmed.isBlank()) {
             clearSearch()
             return
@@ -764,13 +778,18 @@ class OnlineSearchViewModel @Inject constructor(
 
                     // Await the primary YouTube search first. It is usually much faster than Saavn.
                     val youtubeResult = withTimeoutOrNull(10_000L) { youtubeRequest.await() }
-                        ?: YouTubeSearchResult()
+                        ?: run {
+                            youtubeRequest.cancel()
+                            YouTubeSearchResult()
+                        }
+                    val primarySongs = rankSearchSongs(trimmed, youtubeResult.songs, retainRelated = true)
+                    val primaryAlbums = rankSearchAlbums(trimmed, youtubeResult.albums)
 
                     // If YouTube returned results, we can show them immediately.
                     if (youtubeResult.songs.isNotEmpty() || youtubeResult.videos.isNotEmpty() || youtubeResult.albums.isNotEmpty() || youtubeResult.artists.isNotEmpty()) {
                         if (currentQuery == trimmed) {
-                            _searchResultsSongs.value = rankSearchSongs(trimmed, youtubeResult.songs, retainRelated = true)
-                            _searchResultsAlbums.value = rankSearchAlbums(trimmed, youtubeResult.albums)
+                            _searchResultsSongs.value = primarySongs
+                            _searchResultsAlbums.value = primaryAlbums
                             _searchResultsArtists.value = rankSearchArtists(
                                 trimmed, youtubeResult.artists, youtubeResult.songs
                             )
@@ -779,32 +798,33 @@ class OnlineSearchViewModel @Inject constructor(
                                 _searchResultsSongs.value,
                             )
                             _isLoading.value = false
-                            warmTopResults(_searchResultsSongs.value)
                         }
                     }
 
                     // A fallback provider must not inject a second same-title recording into a
                     // successful YouTube Music result set. Use it only when YouTube has no songs.
                     val fallbackSongs = if (youtubeResult.songs.isEmpty()) {
-                        withTimeoutOrNull(3_500L) { fallbackRequest.await() }
-                            .orEmpty()
+                        (withTimeoutOrNull(3_500L) { fallbackRequest.await() } ?: run {
+                            fallbackRequest.cancel()
+                            emptyList()
+                        })
                             .let { rankSearchSongs(trimmed, it, retainRelated = false) }
                     } else {
                         fallbackRequest.cancel()
                         emptyList()
                     }
 
+                    val songs = primarySongs.ifEmpty { fallbackSongs }
+                    if (currentQuery == trimmed) warmTopResults(songs)
                     youtubeResult.copy(
-                        songs = rankSearchSongs(trimmed, youtubeResult.songs, retainRelated = true)
-                            .plus(fallbackSongs)
-                            .distinctBy { it.id }
+                        albums = primaryAlbums,
+                        songs = songs,
                     )
                 }
                 if (currentQuery != trimmed) return@launch
                 val rankedResult = result.copy(
                     videos = rankSearchSongs(trimmed, result.videos, retainRelated = true)
                         .map { it.copy(isMusicVideo = true) },
-                    albums = rankSearchAlbums(trimmed, result.albums),
                     artists = rankSearchArtists(trimmed, result.artists, result.songs + result.videos),
                 )
                 if (rankedResult.songs.isNotEmpty() || rankedResult.videos.isNotEmpty() || rankedResult.albums.isNotEmpty() || rankedResult.artists.isNotEmpty()) {
@@ -814,7 +834,6 @@ class OnlineSearchViewModel @Inject constructor(
                 _searchResultsAlbums.value = rankedResult.albums
                 _searchResultsArtists.value = rankedResult.artists
                 _searchTopResult.value = resolveSearchTopResult(rankedResult.topResult, rankedResult.songs)
-                warmTopResults(_searchResultsSongs.value)
                 loadSuggestions(trimmed)
             } catch (cancelled: CancellationException) {
                 // A newer query superseded this request. Cancellation is expected and
@@ -872,15 +891,22 @@ class OnlineSearchViewModel @Inject constructor(
         retainRelated: Boolean,
     ): List<Song> {
         val normalizedQuery = query.trim().lowercase()
-        val tokens = normalizedQuery.split(Regex("\\s+")).filter { it.length > 1 }
+        val phoneticQuery = com.theveloper.pixelplay.data.language.SearchFuzzyMatcher.normalizePhonetic(normalizedQuery)
+        val tokens = com.theveloper.pixelplay.data.language.SearchFuzzyMatcher.tokenizeNormalized(normalizedQuery)
         return songs.filter { isDisplayableMusicSong(it, normalizedQuery) }.distinctBy { it.id }
             .distinctByTrack()
             .mapNotNull { song ->
                 val title = song.title.lowercase()
                 val artist = song.artist.lowercase()
                 val album = song.album.lowercase()
+                val joined = "$title $artist $album"
+                val candidateTokens = com.theveloper.pixelplay.data.language.SearchFuzzyMatcher.tokenizeNormalized(joined)
                 val covered = tokens.count { token ->
-                    title.contains(token) || artist.contains(token) || album.contains(token)
+                    com.theveloper.pixelplay.data.language.SearchFuzzyMatcher.tokensMatchFuzzy(
+                        queryToken = token,
+                        candidateTokens = candidateTokens,
+                        candidateJoined = joined,
+                    )
                 }
                 // Keep only rows that actually relate to the query. With a single-token query any
                 // hit counts; a multi-token query needs most of its tokens to be present.
@@ -890,18 +916,22 @@ class OnlineSearchViewModel @Inject constructor(
                     else -> covered >= 1
                 }
                 if (!related) return@mapNotNull null
-                val tier = when {
+                val phoneticTitle = com.theveloper.pixelplay.data.language.SearchFuzzyMatcher.normalizePhonetic(title)
+                val isDerivative = com.theveloper.pixelplay.data.language.SearchFuzzyMatcher.isUnrequestedDerivative(
+                    song.title,
+                    normalizedQuery,
+                )
+                val baseTier = when {
                     title == normalizedQuery -> 0
-                    artist == normalizedQuery -> 1
-                    artist.contains(normalizedQuery) -> 1
-                    album.contains(normalizedQuery) -> 2
-                    title.startsWith(normalizedQuery) -> 3
-                    title.contains(normalizedQuery) -> 4
-                    else -> 5
+                    phoneticQuery.isNotBlank() && phoneticTitle == phoneticQuery -> 1
+                    artist == normalizedQuery || artist.contains(normalizedQuery) -> 2
+                    album.contains(normalizedQuery) -> 3
+                    title.startsWith(normalizedQuery) -> 4
+                    title.contains(normalizedQuery) -> 5
+                    phoneticQuery.length >= 4 && phoneticTitle.contains(phoneticQuery) -> 6
+                    else -> 7
                 }
-                // Tie-break on how much of the query the row actually matches. Searching
-                // "295 Sidhu Moose Wala" should not leave the real "295" behind a same-numbered
-                // re-upload, and both land in tier 5 because the title alone is just "295".
+                val tier = if (isDerivative) baseTier + 10 else baseTier
                 Triple(song, tier, covered)
             }
             .sortedWith(compareBy({ it.second }, { -it.third }))
@@ -910,7 +940,7 @@ class OnlineSearchViewModel @Inject constructor(
 
     private fun rankSearchAlbums(query: String, albums: List<YouTubeAlbum>): List<YouTubeAlbum> {
         val normalizedQuery = query.trim().lowercase()
-        val tokens = normalizedQuery.split(Regex("\\s+")).filter { it.length > 1 }
+        val tokens = normalizedQuery.split(WHITESPACE).filter { it.length > 1 }
         return albums
             .filter { album ->
                 album.browseId.isNotBlank() && album.title.isNotBlank() &&
@@ -945,8 +975,8 @@ class OnlineSearchViewModel @Inject constructor(
         matchedTracks: List<Song> = emptyList(),
     ): List<YouTubeArtist> {
         val wanted = query.trim().lowercase()
-        val wantedCompact = wanted.replace(Regex("[^\\p{L}\\p{N}]+"), "")
-        val tokens = wanted.split(Regex("\\s+")).filter { it.length > 1 }
+        val wantedCompact = wanted.replace(NON_ALPHANUMERIC, "")
+        val tokens = wanted.split(WHITESPACE).filter { it.length > 1 }
         val linkedArtistIds = matchedTracks.flatMap(Song::artists)
             .mapNotNull { it.remoteBrowseId?.takeIf(String::isNotBlank) }
             .toSet()
@@ -959,7 +989,7 @@ class OnlineSearchViewModel @Inject constructor(
             .distinctBy { it.browseId }
             .sortedByDescending { artist ->
                 val name = artist.name.trim().lowercase()
-                val compactName = name.replace(Regex("[^\\p{L}\\p{N}]+"), "")
+                val compactName = name.replace(NON_ALPHANUMERIC, "")
                 val base = when {
                     compactName == wantedCompact && !artist.subscriberCount.isNullOrBlank() -> 400_000
                     compactName == wantedCompact && artist.browseId in linkedArtistIds -> 350_000
@@ -979,7 +1009,7 @@ class OnlineSearchViewModel @Inject constructor(
         // A full artist-name query should resolve to the canonical provider entity,
         // not a grid of fan/re-upload channels carrying the same keywords.
         return ranked.filter { artist ->
-            artist.name.lowercase().replace(Regex("[^\\p{L}\\p{N}]+"), "") == wantedCompact
+            artist.name.lowercase().replace(NON_ALPHANUMERIC, "") == wantedCompact
         }.takeIf { it.isNotEmpty() }
             ?.take(1)
             ?: ranked.take(8)
@@ -1034,13 +1064,19 @@ class OnlineSearchViewModel @Inject constructor(
             playbackStatsRepository.loadPlaybackHistory(200)
                 .mapNotNull { it.track?.toSong(it.songId) }
         }.getOrDefault(emptyList())
+        val preferredLanguages = com.theveloper.pixelplay.data.language.SongLanguage.fromPreferenceSet(
+            runCatching { userPrefs.preferredLanguagesFlow.first() }.getOrDefault(emptySet())
+        )
+        songLanguageCache.warmBatchAsync(songs)
         val profile = RecommendationProfile.fromTaste(
             songs = tasteSongs,
             preferredArtists = interests.toSet() + userPrefs.preferredArtists.first(),
             preferredGenres = interests.toSet() + userPrefs.preferredGenres.first(),
             blockedArtists = userPrefs.blockedArtists.first(),
+            preferredLanguages = preferredLanguages,
+            languageDetector = songLanguageDetector,
         )
-        return recommendationEngine.rank(songs, profile, RecommendationSurface.SEARCH)
+        return recommendationEngine.rank(songs, profile, RecommendationSurface.HOME)
     }
 
     fun loadMore() {

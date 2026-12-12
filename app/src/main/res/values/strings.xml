@@ -1,9 +1,9 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">VYBE</string>
+    <string name="app_name">HEVIZ</string>
     <string name="app_tagline">Music Player</string>
     <string name="app_name_change_title">App Name Change</string>
-    <string name="app_name_change_message">Welcome to VYBE. Keep playing!</string>
+    <string name="app_name_change_message">Welcome to HEVIZ. Sing along. In sync.</string>
     <string name="app_name_change_do_not_show_again">Do not show again</string>
 
     
@@ -14,7 +14,7 @@
     
     <string name="all_files_access_title">Special Permission Required</string>
     <string name="search_tab_videos">Videos</string>
-    <string name="all_files_access_description">To edit song metadata (.mp3 files), VYBE needs special access to all files. This allows us to modify track tags directly. Please grant this permission on the next screen to enable metadata editing.</string>
+    <string name="all_files_access_description">To edit song metadata (.mp3 files), HEVIZ needs special access to all files. This allows us to modify track tags directly. Please grant this permission on the next screen to enable metadata editing.</string>
     <string name="grant_permission_button">Grant Permission</string>
 
     
@@ -34,15 +34,15 @@
     <string name="playstore_dialog_action_continue_beta">Continue here</string>
     <string name="playstore_dialog_action_continue">Continue here</string>
     <string name="playstore_dialog_link_pending">The Play Store link will be enabled from GitHub config.</string>
-    <string name="playstore_dialog_title">VYBE is now available on Google Play</string>
+    <string name="playstore_dialog_title">HEVIZ is now available on Google Play</string>
     <string name="playstore_dialog_body">Use the official Google Play channel for reliable release updates.</string>
     <string name="playstore_dialog_official_body">Use the official Google Play channel for reliable release updates.</string>
-    <string name="playstore_dialog_app_name">VYBE</string>
+    <string name="playstore_dialog_app_name">HEVIZ</string>
     <string name="playstore_dialog_release_announcement">Release announcement</string>
     <string name="playstore_dialog_coming_soon">Coming soon</string>
 
     
-    <string name="easter_egg_thank_you">Thank you for using VYBE!</string>
+    <string name="easter_egg_thank_you">Thank you for using HEVIZ!</string>
     <string name="brick_high">HIGH %1$d</string>
     <string name="brick_cd_close">Close</string>
     <string name="brick_stat_score">SCORE</string>

@@ -91,7 +91,7 @@ fun SongContextBottomSheet(
             onClick = {
                 val shareIntent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "${song.title} on VYBE")
+                    putExtra(Intent.EXTRA_SUBJECT, "${song.title} on HEVIZ")
                     putExtra(Intent.EXTRA_TEXT, VybeSongShareLink.shareText(song))
                 }
                 context.startActivity(Intent.createChooser(shareIntent, "Share via"))

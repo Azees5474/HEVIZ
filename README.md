@@ -1,10 +1,12 @@
 <div align="center">
 
-<img src="app/src/main/ic_launcher-playstore.png" alt="VYBE Logo" width="132" />
+<img src="app/src/main/ic_launcher-playstore.png" alt="HEVIZ Logo" width="132" />
 
-# VYBE
+# HEVIZ
 
-**VYBE is an Android music player for streaming and local playback, with synced lyrics, offline listening, and mood-based autoplay.**
+*Sing along. In sync.* — **Havexa Studio**
+
+**HEVIZ is an Android music player for streaming and local playback, with synced lyrics, offline listening, and mood-based autoplay.**
 
 <!-- README_BADGES_START -->
 <p align="center">
@@ -23,8 +25,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/anshdeepofficial1/VYBE/releases/latest"><img src="https://img.shields.io/badge/Download-Latest%20APK-22C55E?style=for-the-badge&logo=android&logoColor=white" alt="Download latest VYBE APK" /></a>
-  <a href="obtainium://add/https://github.com/anshdeepofficial1/VYBE"><img src="https://img.shields.io/badge/Add%20to-Obtainium-6366F1?style=for-the-badge&logo=android&logoColor=white" alt="Add VYBE to Obtainium" /></a>
+  <a href="https://github.com/anshdeepofficial1/VYBE/releases/latest"><img src="https://img.shields.io/badge/Download-Latest%20APK-22C55E?style=for-the-badge&logo=android&logoColor=white" alt="Download latest HEVIZ APK" /></a>
+  <a href="obtainium://add/https://github.com/anshdeepofficial1/VYBE"><img src="https://img.shields.io/badge/Add%20to-Obtainium-6366F1?style=for-the-badge&logo=android&logoColor=white" alt="Add HEVIZ to Obtainium" /></a>
   <a href="https://github.com/sponsors/anshdeepofficial1"><img src="https://img.shields.io/badge/Sponsor-%E2%9D%A4-EA4AAA?style=for-the-badge&logo=githubsponsors&logoColor=white" alt="Sponsor on GitHub" /></a>
   <a href="https://buymeacoffee.com/anshdeepofficial1"><img src="https://img.shields.io/badge/Buy%20Me%20a%20Coffee-Support-FFDD00?style=for-the-badge&logo=buymeacoffee&logoColor=000" alt="Buy Me a Coffee" /></a>
 </p>
@@ -45,17 +47,17 @@
 
 ---
 
-## ✨ Meet VYBE
+## ✨ Meet HEVIZ
 
-VYBE combines online music discovery with a full local music player. Search the YouTube Music catalog, explore personalized recommendations, manage local and downloaded music, follow synchronized lyrics, build queues, and customize the listening experience from one Android app.
+HEVIZ combines online music discovery with a full local music player. Search the YouTube Music catalog, explore personalized recommendations, manage local and downloaded music, follow synchronized lyrics, build queues, and customize the listening experience from one Android app.
 
 ## 📱 Experience
 
 <p align="center">
-  <img src="docs/screenshots/vybe-welcome.png" alt="VYBE welcome" width="205" />
-  <img src="docs/screenshots/vybe-home.png" alt="VYBE home" width="205" />
-  <img src="docs/screenshots/vybe-search.png" alt="VYBE search" width="205" />
-  <img src="docs/screenshots/vybe-player.png" alt="VYBE player" width="205" />
+  <img src="docs/screenshots/vybe-welcome.png" alt="HEVIZ welcome" width="205" />
+  <img src="docs/screenshots/vybe-home.png" alt="HEVIZ home" width="205" />
+  <img src="docs/screenshots/vybe-search.png" alt="HEVIZ search" width="205" />
+  <img src="docs/screenshots/vybe-player.png" alt="HEVIZ player" width="205" />
 </p>
 
 ## 🚀 Highlights
@@ -64,7 +66,7 @@ VYBE combines online music discovery with a full local music player. Search the 
 
 - Search songs, albums, videos, and artists through the YouTube Music catalog
 - Explore Quick Picks, latest releases, charts, mixes, and mood-based autoplay
-- Use VYBE without signing in for guest discovery and offline listening
+- Use HEVIZ without signing in for guest discovery and offline listening
 - Connect YouTube Music for account-linked playlists, history, liked music, and personalization
 - Open artist and album pages directly from search and playback
 
@@ -103,11 +105,11 @@ VYBE combines online music discovery with a full local music player. Search the 
 | Online catalog | YouTube Music |
 | Distribution | GitHub Releases |
 
-## 📥 Install VYBE
+## 📥 Install HEVIZ
 
 Use the **[Latest Release](https://github.com/anshdeepofficial1/VYBE/releases/latest)** page and download the newest published `.apk`.
 
-> VYBE now publishes a universal signed Android APK for supported architectures. The old version-specific ARM64/ARMv7 README download links have been removed. Using `releases/latest` keeps this README pointed at the newest release instead of an outdated APK.
+> HEVIZ publishes a universal signed Android APK for supported architectures. Using `releases/latest` keeps this README pointed at the newest release instead of an outdated APK.
 
 Android may ask you to allow installation from your browser or file manager when installing outside Google Play.
 
@@ -123,9 +125,9 @@ Or open the project in Android Studio, let Gradle sync the dependencies, select 
 
 ## 📦 Releases & Updates
 
-VYBE uses GitHub Releases for public Android builds and in-app update checks. The dynamic version badge at the top of this README always reflects the newest published release.
+HEVIZ uses GitHub Releases for public Android builds and in-app update checks. The dynamic version badge at the top of this README always reflects the newest published release.
 
-**[View the latest VYBE release →](https://github.com/anshdeepofficial1/VYBE/releases/latest)**
+**[View the latest HEVIZ release →](https://github.com/anshdeepofficial1/VYBE/releases/latest)**
 
 ## 🔐 Accounts & Third-Party Services
 
@@ -137,7 +139,7 @@ Contributions are welcome. Keep changes focused, preserve playback stability, te
 
 ## ⚖️ Disclaimer
 
-VYBE is an independent open-source client and is not affiliated with YouTube, YouTube Music, Google, or Spotify. Users are responsible for complying with applicable service terms, content licenses, and local laws.
+HEVIZ is an independent open-source client (rebranded by Havexa Studio from the VYBE open-source project) and is not affiliated with YouTube, YouTube Music, Google, or Spotify. Users are responsible for complying with applicable service terms, content licenses, and local laws.
 
 ---
 

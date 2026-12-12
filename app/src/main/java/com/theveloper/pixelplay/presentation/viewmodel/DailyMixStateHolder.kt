@@ -57,6 +57,7 @@ class DailyMixStateHolder @Inject constructor(
     private val recommendationEngine: UnifiedRecommendationEngine,
     private val youTubeAccountManager: YouTubeAccountManager,
     private val engagementDao: com.theveloper.pixelplay.data.database.EngagementDao,
+    private val songLanguageDetector: com.theveloper.pixelplay.data.language.SongLanguageDetector,
 ) {
     private data class RemoteHomeData(
         val releases: List<Song>,
@@ -417,11 +418,16 @@ class DailyMixStateHolder @Inject constructor(
             )
 
             val heardIds = recentHistorySongs.mapTo(mutableSetOf(), Song::id)
+            val preferredLanguages = com.theveloper.pixelplay.data.language.SongLanguage.fromPreferenceSet(
+                runCatching { userPreferencesRepository.preferredLanguagesFlow.first() }.getOrDefault(emptySet())
+            )
             val discoveryProfile = RecommendationProfile.fromTaste(
                 songs = tasteCandidates,
                 preferredArtists = preferredArtists,
                 preferredGenres = preferredGenres,
                 blockedArtists = blockedArtists,
+                preferredLanguages = preferredLanguages,
+                languageDetector = songLanguageDetector,
             )
             // Keep the engine's own ranking. Shuffling the ranked pool with a weekly hash used to
             // push weak matches ahead of the strongest ones just to vary the row.

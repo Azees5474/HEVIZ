@@ -135,10 +135,7 @@ fun HomeGradientTopBar(
             ) {
                 androidx.compose.foundation.Image(
                     painter = painterResource(R.drawable.vybe_logo_foreground),
-                    contentDescription = "VYBE",
-                    colorFilter = androidx.compose.ui.graphics.ColorFilter.tint(
-                        com.theveloper.pixelplay.ui.theme.vybeLogoForegroundColor()
-                    ),
+                    contentDescription = "HEVIZ",
                     contentScale = ContentScale.Fit,
                     modifier = Modifier.height(46.dp).widthIn(min = 108.dp, max = 144.dp)
                 )

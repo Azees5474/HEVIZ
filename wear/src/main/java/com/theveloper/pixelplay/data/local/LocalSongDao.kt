@@ -34,6 +34,15 @@ interface LocalSongDao {
     )
     suspend fun updateFavoriteState(songId: String, isFavorite: Boolean, favoriteSyncPending: Boolean)
 
+    // Check pending edits and apply the phone state in the same statement.
+    @Query("""
+        UPDATE local_songs SET isFavorite = :isFavorite, favoriteSyncPending = 0
+        WHERE songId IN (:songIds)
+          AND (favoriteSyncPending = 0 OR isFavorite = :isFavorite)
+          AND (favoriteSyncPending != 0 OR isFavorite != :isFavorite)
+    """)
+    suspend fun applyPhoneFavorite(songIds: List<String>, isFavorite: Boolean)
+
     @Query("UPDATE local_songs SET favoriteSyncPending = :favoriteSyncPending WHERE songId = :songId")
     suspend fun updateFavoritePending(songId: String, favoriteSyncPending: Boolean)
 

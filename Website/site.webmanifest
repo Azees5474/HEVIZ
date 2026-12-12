@@ -1,7 +1,7 @@
 {
-  "name": "VYBE \u2014 Your music, your way.",
-  "short_name": "VYBE",
-  "description": "Official VYBE Android music app website.",
+  "name": "HEVIZ \u2014 Sing along. In sync.",
+  "short_name": "HEVIZ",
+  "description": "Official HEVIZ Android music app website.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

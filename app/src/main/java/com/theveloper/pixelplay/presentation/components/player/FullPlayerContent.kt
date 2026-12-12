@@ -2879,7 +2879,7 @@ private fun AlbumPlaceholder(
                 modifier = Modifier.size(86.dp),
                 painter = painterResource(R.drawable.vybe_logo_foreground),
                 contentDescription = null,
-                tint = com.theveloper.pixelplay.ui.theme.vybeLogoForegroundColor()
+                tint = Color.Unspecified
             )
         }
     }

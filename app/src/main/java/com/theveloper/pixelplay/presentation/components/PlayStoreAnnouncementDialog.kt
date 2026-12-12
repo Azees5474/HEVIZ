@@ -116,7 +116,7 @@ fun PlayStoreAnnouncementDialog(
                         Icon(
                             painter = painterResource(id = R.drawable.vybe_logo_foreground),
                             contentDescription = null,
-                            tint = com.theveloper.pixelplay.ui.theme.vybeLogoForegroundColor(),
+                            tint = androidx.compose.ui.graphics.Color.Unspecified,
                             modifier = Modifier
                                 .padding(10.dp)
                                 .size(26.dp),

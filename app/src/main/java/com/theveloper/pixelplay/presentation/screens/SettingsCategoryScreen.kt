@@ -547,7 +547,7 @@ fun SettingsCategoryScreen(
                             SettingsSubsection(title = "Network usage") {
                                 SwitchSettingItem(
                                     title = "Data saver",
-                                    subtitle = "Force efficient audio. When off, VYBE still adapts automatically on slow or congested networks.",
+                                    subtitle = "Force efficient audio. When off, HEVIZ still adapts automatically on slow or congested networks.",
                                     checked = dataSaverEnabled,
                                     onCheckedChange = settingsViewModel::setDataSaverEnabled,
                                     leadingIcon = { Icon(Icons.Rounded.MusicNote, null, tint = MaterialTheme.colorScheme.secondary) }
@@ -573,7 +573,7 @@ fun SettingsCategoryScreen(
                                 )
                                 SettingsItem(
                                     title = "Storage & cache",
-                                    subtitle = "Images, offline downloads and total VYBE storage",
+                                    subtitle = "Images, offline downloads and total HEVIZ storage",
                                     leadingIcon = { Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.secondary) },
                                     trailingIcon = { Icon(Icons.Rounded.ChevronRight, stringResource(R.string.settings_cd_open), tint = MaterialTheme.colorScheme.onSurfaceVariant) },
                                     onClick = { showStorageUsageDialog = true },
@@ -768,7 +768,7 @@ fun SettingsCategoryScreen(
                                 )
                                 SwitchSettingItem(
                                     title = "Screenshot privacy",
-                                    subtitle = "Block screenshots and screen recording inside VYBE",
+                                    subtitle = "Block screenshots and screen recording inside HEVIZ",
                                     checked = screenshotPrivacyEnabled,
                                     onCheckedChange = settingsViewModel::setScreenshotPrivacy,
                                     leadingIcon = { Icon(Icons.Outlined.Info, null, tint = MaterialTheme.colorScheme.secondary) }
@@ -1033,7 +1033,7 @@ fun SettingsCategoryScreen(
                                             showLogoRestartDialog = true
                                         }
                                     },
-                                    leadingIcon = { Icon(painterResource(R.drawable.vybe_logo_foreground), null, tint = MaterialTheme.colorScheme.secondary) }
+                                    leadingIcon = { Icon(painterResource(R.drawable.vybe_logo_foreground), null, tint = Color.Unspecified) }
                                 )
                             }
 
@@ -1497,7 +1497,7 @@ fun SettingsCategoryScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text(
-                                        "Your selected provider key powers Daily Mix generation, AI playlists, lyric translation and romanization, metadata assistance, mood analysis, and AI recommendations. The key remains stored in VYBE settings.",
+                                        "Your selected provider key powers Daily Mix generation, AI playlists, lyric translation and romanization, metadata assistance, mood analysis, and AI recommendations. The key remains stored in HEVIZ settings.",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSecondaryContainer,
                                         modifier = Modifier.padding(14.dp),
@@ -1669,7 +1669,7 @@ fun SettingsCategoryScreen(
                                             verticalArrangement = Arrangement.spacedBy(8.dp),
                                         ) {
                                             Text(
-                                                text = "Paste any public Spotify playlist link. VYBE will copy it once and match every track to a playable source.",
+                                                text = "Paste any public Spotify playlist link. HEVIZ will copy it once and match every track to a playable source.",
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                                             )
@@ -2359,7 +2359,7 @@ fun SettingsCategoryScreen(
     if (showStorageUsageDialog) {
         AlertDialog(
             onDismissRequest = { if (!isStorageUsageLoading) showStorageUsageDialog = false },
-            title = { Text("VYBE storage") },
+            title = { Text("HEVIZ storage") },
             text = {
                 val usage = storageUsage
                 if (usage == null || isStorageUsageLoading) {
@@ -2372,7 +2372,7 @@ fun SettingsCategoryScreen(
                         StorageUsageRow("Offline downloads", usage.downloadBytes, context)
                         StorageUsageRow("Settings, database and other data", usage.otherAppDataBytes, context)
                         androidx.compose.material3.HorizontalDivider()
-                        StorageUsageRow("Total VYBE storage", usage.totalAppBytes, context, emphasized = true)
+                        StorageUsageRow("Total HEVIZ storage", usage.totalAppBytes, context, emphasized = true)
                         Text(
                             "Clearing image cache does not remove downloaded songs, playlists or settings.",
                             style = MaterialTheme.typography.bodySmall,
@@ -2714,7 +2714,7 @@ fun SettingsCategoryScreen(
         AlertDialog(
             onDismissRequest = { showLogoRestartDialog = false },
             title = { Text("Apply logo appearance") },
-            text = { Text("Restart VYBE now to apply the selected logo everywhere, including system surfaces.") },
+            text = { Text("Restart HEVIZ now to apply the selected logo everywhere, including system surfaces.") },
             confirmButton = {
                 TextButton(onClick = {
                     showLogoRestartDialog = false

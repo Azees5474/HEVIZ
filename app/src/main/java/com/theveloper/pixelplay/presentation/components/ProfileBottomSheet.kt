@@ -67,9 +67,10 @@ fun ProfileBottomSheet(
 
     val availableLanguages = remember {
         listOf(
-            "English", "Hindi", "Tamil", "Telugu", "Punjabi",
-            "Malayalam", "Kannada", "Spanish", "Korean", "Japanese",
-            "French", "German", "Arabic"
+            "English", "Tamil", "Hindi", "Telugu", "Malayalam",
+            "Kannada", "Punjabi", "Bengali", "Marathi", "Gujarati",
+            "Urdu", "Korean", "Japanese", "Spanish", "French",
+            "German", "Arabic"
         )
     }
 
@@ -152,7 +153,7 @@ fun ProfileBottomSheet(
                         tint = NeonPurpleBright
                     )
                     Text(
-                        text = "How to Use AI in VYBE",
+                        text = "How to Use AI in HEVIZ",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
                         color = Color.White
@@ -167,7 +168,7 @@ fun ProfileBottomSheet(
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
-                        text = "VYBE includes built-in AI intelligence powered by Google Gemini, OpenAI, DeepSeek, and more. Here is the fast setup guide:",
+                        text = "HEVIZ includes built-in AI intelligence powered by Google Gemini, OpenAI, DeepSeek, and more. Here is the fast setup guide:",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFB5ADC8)
                     )
@@ -199,7 +200,7 @@ fun ProfileBottomSheet(
                     ) {
                         Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text(
-                                text = "2. Enter Key in VYBE Settings",
+                                text = "2. Enter Key in HEVIZ Settings",
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold,
                                 color = NeonPurpleBright
@@ -399,24 +400,24 @@ fun ProfileBottomSheet(
                         }
                         Surface(
                             shape = RoundedCornerShape(12.dp),
-                            color = if (preferredLanguages.size == 3) NeonPurpleBright.copy(alpha = 0.25f) else ChipUnselectedBg,
+                            color = NeonPurpleBright.copy(alpha = 0.25f),
                             border = androidx.compose.foundation.BorderStroke(
                                 1.dp,
-                                if (preferredLanguages.size == 3) NeonPurpleBright else ChipUnselectedBorder
+                                NeonPurpleBright
                             )
                         ) {
                             Text(
-                                text = "${preferredLanguages.size}/3 selected",
+                                text = "${preferredLanguages.size} selected",
                                 style = MaterialTheme.typography.labelSmall,
                                 fontWeight = FontWeight.SemiBold,
-                                color = if (preferredLanguages.size == 3) NeonPurpleBright else Color(0xFFC4BCDA),
+                                color = NeonPurpleBright,
                                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
                     }
 
                     Text(
-                        text = "Choose up to 3 languages to tailor your discovery, trending songs, and AI mixes.",
+                        text = "Choose your preferred song languages to tailor your discovery, recommendations, and autoplay.",
                         style = MaterialTheme.typography.bodySmall,
                         color = Color(0xFFB5ADC8)
                     )

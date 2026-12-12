@@ -255,7 +255,7 @@ class AppDataBackupManager @Inject constructor(
                 step = ++step,
                 totalSteps = totalSteps,
                 title = "Backup complete",
-                detail = "Your VYBE backup was created successfully."
+                detail = "Your HEVIZ backup was created successfully."
             )
         }
     }

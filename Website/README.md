@@ -1,6 +1,6 @@
-# VYBE Website
+# HEVIZ Website
 
-Static multi-page Material 3 website for VYBE. Deploy this folder as the Vercel Root Directory.
+Static multi-page Material 3 website for HEVIZ (Havexa Studio · *Sing along. In sync.*). Deploy this folder as the Vercel Root Directory.
 
 ## Main pages
 - Home: `index.html`

@@ -91,14 +91,12 @@ val searchTopResult by viewModel.searchTopResult.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val recentSearches by viewModel.recentSearches.collectAsStateWithLifecycle()
     val isYouTubeMusicConnected by viewModel.isYouTubeMusicConnected.collectAsStateWithLifecycle()
-    val accountInterestLabels by viewModel.accountInterestLabels.collectAsStateWithLifecycle()
     val discoveryTitle by viewModel.discoveryTitle.collectAsStateWithLifecycle()
     val chartTracks by viewModel.chartTracks.collectAsStateWithLifecycle()
     val discoveryDetail by viewModel.discoveryDetail.collectAsStateWithLifecycle()
     val discoveryArtists by viewModel.discoveryArtists.collectAsStateWithLifecycle()
     val querySuggestions by viewModel.querySuggestions.collectAsStateWithLifecycle()
     val searchError by viewModel.searchError.collectAsStateWithLifecycle()
-    val favoriteSongIds by playerViewModel.favoriteSongIds.collectAsStateWithLifecycle()
 
     var query by rememberSaveable { mutableStateOf("") }
     // This is intentionally not saveable: returning to Explore must start with the
@@ -430,7 +428,7 @@ val searchTopResult by viewModel.searchTopResult.collectAsStateWithLifecycle()
                                             )
 
                                         seedSong != null ->
-                                            playerViewModel.playOnlineSeed(seedSong, "VYBE Radio")
+                                            playerViewModel.playOnlineSeed(seedSong, "HEVIZ Radio")
                                     }
                                 },
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
@@ -468,7 +466,7 @@ val searchTopResult by viewModel.searchTopResult.collectAsStateWithLifecycle()
                                         FilledIconButton(onClick = {
                                             keyboardController?.hide()
                                             viewModel.rememberSearch(query)
-                                            playerViewModel.playOnlineSeed(seedSong, "VYBE Radio")
+                                            playerViewModel.playOnlineSeed(seedSong, "HEVIZ Radio")
                                         }) {
                                             Icon(
                                                 Icons.Rounded.PlayArrow,
@@ -491,7 +489,7 @@ val searchTopResult by viewModel.searchTopResult.collectAsStateWithLifecycle()
                                                 .clickable {
                                                     keyboardController?.hide()
                                                     viewModel.rememberSearch(query)
-                                                    playerViewModel.playOnlineSeed(seed, "VYBE Radio")
+                                                    playerViewModel.playOnlineSeed(seed, "HEVIZ Radio")
                                                 }
                                                 .padding(horizontal = 14.dp, vertical = 8.dp),
                                             verticalAlignment = Alignment.CenterVertically,
@@ -533,7 +531,7 @@ val searchTopResult by viewModel.searchTopResult.collectAsStateWithLifecycle()
                             onClick = {
                                 keyboardController?.hide()
                                 viewModel.rememberSearch(query)
-                                playerViewModel.playOnlineSeed(topResult, "VYBE Radio")
+                                playerViewModel.playOnlineSeed(topResult, "HEVIZ Radio")
                             },
                             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                             shape = RoundedCornerShape(24.dp),
@@ -568,7 +566,7 @@ val searchTopResult by viewModel.searchTopResult.collectAsStateWithLifecycle()
                                 FilledIconButton(onClick = {
                                     keyboardController?.hide()
                                     viewModel.rememberSearch(query)
-                                    playerViewModel.playOnlineSeed(topResult, "VYBE Radio")
+                                    playerViewModel.playOnlineSeed(topResult, "HEVIZ Radio")
                                 }) {
                                     Icon(Icons.Rounded.PlayArrow, contentDescription = "Play ${topResult.title}")
                                 }
@@ -635,7 +633,7 @@ val searchTopResult by viewModel.searchTopResult.collectAsStateWithLifecycle()
                                     onClick = {
                                         keyboardController?.hide()
                                         viewModel.rememberSearch(query)
-                                        playerViewModel.playOnlineSeed(song, "VYBE Radio")
+                                        playerViewModel.playOnlineSeed(song, "HEVIZ Radio")
                                     }
                                 )
                             }
@@ -1161,6 +1159,7 @@ val searchTopResult by viewModel.searchTopResult.collectAsStateWithLifecycle()
 
     // â”€â”€ Song Context Bottom Sheet â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
     contextMenuSong?.let { song ->
+        val favoriteSongIds by playerViewModel.favoriteSongIds.collectAsStateWithLifecycle()
         SongContextBottomSheet(
             song = song,
             sheetState = contextMenuSheetState,

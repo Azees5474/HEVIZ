@@ -100,11 +100,11 @@ fun NowPlayingOptionsBottomSheet(
         NowPlayingOptionItem(
             icon = OptionIcon.Vector(Icons.Default.Share),
             title = "Share",
-            subtitle = "Share a short VYBE song link",
+            subtitle = "Share a short HEVIZ song link",
             onClick = {
                 val intent = Intent(Intent.ACTION_SEND).apply {
                     type = "text/plain"
-                    putExtra(Intent.EXTRA_SUBJECT, "${song.title} on VYBE")
+                    putExtra(Intent.EXTRA_SUBJECT, "${song.title} on HEVIZ")
                     putExtra(Intent.EXTRA_TEXT, VybeSongShareLink.shareText(song))
                 }
                 context.startActivity(Intent.createChooser(intent, "Share via"))

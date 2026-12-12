@@ -244,7 +244,12 @@ class PlayerViewModel @Inject constructor(
     private val socialReelAudioRecognizer: com.theveloper.pixelplay.data.recognition.SocialReelAudioRecognizer,
     private val playbackRecentCacheManager: com.theveloper.pixelplay.data.cache.PlaybackRecentCacheManager,
     private val spectrumBus: com.theveloper.pixelplay.data.service.player.SpectrumBus,
+    private val unifiedRecommendationEngine: com.theveloper.pixelplay.data.recommendation.UnifiedRecommendationEngine,
+    private val songLanguageDetector: com.theveloper.pixelplay.data.language.SongLanguageDetector,
+    private val songLanguageCache: com.theveloper.pixelplay.data.language.SongLanguageCache,
 ) : ViewModel() {
+
+    private val recentlySkippedIds = java.util.Collections.synchronizedSet(LinkedHashSet<String>())
 
     private val _isVideoMode = MutableStateFlow(false)
     val isVideoMode: StateFlow<Boolean> = _isVideoMode.asStateFlow()
@@ -1309,8 +1314,27 @@ class PlayerViewModel @Inject constructor(
         },
         showSheet = { _isSheetVisible.value = true },
         rankRadio = { seed, songs ->
-            if (dataSaverEnabled.value || !hasActiveAiProviderApiKey.value) songs
-            else aiStateHolder.rankRadio(seed, songs)
+            val preferredLanguages = com.theveloper.pixelplay.data.language.SongLanguage.fromPreferenceSet(
+                runCatching { userPreferencesRepository.preferredLanguagesFlow.first() }.getOrDefault(emptySet())
+            )
+            val seedLanguage = songLanguageCache.detectAsync(seed).primary
+            val profile = com.theveloper.pixelplay.data.recommendation.RecommendationProfile.fromTaste(
+                songs = listOf(seed),
+                preferredArtists = runCatching { userPreferencesRepository.preferredArtists.first() }.getOrDefault(emptySet()),
+                preferredGenres = runCatching { userPreferencesRepository.preferredGenres.first() }.getOrDefault(emptySet()),
+                blockedArtists = runCatching { userPreferencesRepository.blockedArtists.first() }.getOrDefault(emptySet()),
+                preferredLanguages = preferredLanguages,
+                languageDetector = songLanguageDetector,
+                seedLanguage = seedLanguage,
+                recentlySkippedIds = synchronized(recentlySkippedIds) { recentlySkippedIds.toSet() },
+            )
+            val langRanked = unifiedRecommendationEngine.rank(
+                candidates = songs,
+                profile = profile,
+                surface = com.theveloper.pixelplay.data.recommendation.RecommendationSurface.AUTOPLAY,
+            )
+            if (dataSaverEnabled.value || !hasActiveAiProviderApiKey.value) langRanked
+            else aiStateHolder.rankRadio(seed, langRanked)
         },
         extendQueue = { songs, expectedCurrentId ->
             playbackDispatchStateHolder.extendRadioQueue(songs, expectedCurrentId)
@@ -1978,11 +2002,9 @@ class PlayerViewModel @Inject constructor(
 
 
 
-        viewModelScope.launch {
+        viewModelScope.launch(Dispatchers.IO) {
+            kotlinx.coroutines.delay(800L)
             userPreferencesRepository.ensureLibrarySortDefaults()
-        }
-
-        viewModelScope.launch {
             val legacyFavoriteIds = userPreferencesRepository.favoriteSongIdsFlow.first()
             if (legacyFavoriteIds.isNotEmpty()) {
                 val roomFavoriteIds = musicRepository.getFavoriteSongIdsOnce()
@@ -2140,6 +2162,7 @@ class PlayerViewModel @Inject constructor(
         }
 
         viewModelScope.launch {
+            kotlinx.coroutines.delay(400L)
             if (!isSyncingStateFlow.value && !_isInitialDataLoaded.value && libraryStateHolder.allSongs.value.isEmpty()) {
                 Log.i("PlayerViewModel", "Initial check: Sync not active and initial data not loaded. Calling resetAndLoadInitialData.")
                 resetAndLoadInitialData("Initial Check")
@@ -2149,15 +2172,12 @@ class PlayerViewModel @Inject constructor(
         mediaControllerFuture.addListener({
             try {
                 mediaController = mediaControllerFuture.get()
-                // Pass controller to PlaybackStateHolder
                 playbackStateHolder.setMediaController(mediaController)
                 _isMediaControllerReady.value = true
-
 
                 mediaControllerSyncStateHolder.setupMediaControllerListeners(mediaController)
                 mediaControllerSyncStateHolder.flushPendingRepeatMode()
                 syncShuffleStateWithSession(playbackStateHolder.stablePlayerState.value.isShuffleEnabled)
-                // Execute any pending action that was queued while the controller was connecting
                 playbackDispatchStateHolder.flushPendingPlaybackAction()
             } catch (e: Exception) {
                 _playerUiState.update { it.copy(isLoadingInitialSongs = false, isLoadingLibraryCategories = false) }
@@ -2165,9 +2185,11 @@ class PlayerViewModel @Inject constructor(
             }
         }, ContextCompat.getMainExecutor(context))
 
-
-        // Start Cast discovery
-        castStateHolder.startDiscovery()
+        // Defer Cast discovery off the cold-start critical path.
+        viewModelScope.launch {
+            kotlinx.coroutines.delay(1_200L)
+            castStateHolder.startDiscovery()
+        }
 
         // Observe selection for HTTP server management
         viewModelScope.launch {
@@ -2479,7 +2501,7 @@ class PlayerViewModel @Inject constructor(
     fun playArtist(artist: Artist) =
         queueStateHolder.playArtist(artist, playbackSourceCallbacks())
 
-    fun playOnlineSeed(song: Song, sourceName: String = "VYBE Radio") {
+    fun playOnlineSeed(song: Song, sourceName: String = "HEVIZ Radio") {
         // A radio seed must be allowed to advance. A previously persisted repeat-one
         // mode made a successfully recovered online track loop forever.
         if (stablePlayerState.value.repeatMode == androidx.media3.common.Player.REPEAT_MODE_ONE) {
@@ -2498,7 +2520,7 @@ class PlayerViewModel @Inject constructor(
     fun playBrowseSong(
         song: Song,
         shelf: List<Song> = emptyList(),
-        sourceName: String = "VYBE Radio",
+        sourceName: String = "HEVIZ Radio",
     ) {
         // Device files have no online radio. Build the same kind of queue from the listener's own
         // pool instead of dropping them into list order.
@@ -2523,7 +2545,7 @@ class PlayerViewModel @Inject constructor(
     fun playSongWithRadio(
         song: Song,
         pool: List<Song>,
-        sourceName: String = "VYBE Radio",
+        sourceName: String = "HEVIZ Radio",
     ) = playBrowseSong(song, pool, sourceName)
 
     private fun playLocalRadio(song: Song, pool: List<Song>, sourceName: String) {
@@ -2599,9 +2621,9 @@ class PlayerViewModel @Inject constructor(
                     Song(
                         id = providerId,
                         title = shared.title,
-                        artist = shared.artist.ifBlank { "VYBE Artist" },
+                        artist = shared.artist.ifBlank { "HEVIZ Artist" },
                         artistId = shared.artist.lowercase().hashCode().toLong(),
-                        album = shared.album.ifBlank { "VYBE" },
+                        album = shared.album.ifBlank { "HEVIZ" },
                         albumId = shared.album.lowercase().hashCode().toLong(),
                         path = providerId,
                         contentUriString = "$scheme://$rawId",
@@ -2646,7 +2668,7 @@ class PlayerViewModel @Inject constructor(
             if (resolved == null) {
                 Toast.makeText(context, "This shared song could not be found", Toast.LENGTH_LONG).show()
             } else {
-                playOnlineSeed(resolved, "Shared with VYBE")
+                playOnlineSeed(resolved, "Shared with HEVIZ")
             }
         }
     }
@@ -2669,7 +2691,7 @@ class PlayerViewModel @Inject constructor(
                 bitrate = 256,
                 sampleRate = 44_100,
             )
-            playOnlineSeed(resolved, "Shared with VYBE")
+            playOnlineSeed(resolved, "Shared with HEVIZ")
         }
     }
 
@@ -3300,6 +3322,14 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun nextSong() {
+        stablePlayerState.value.currentSong?.id?.takeIf { it.isNotBlank() }?.let { skippedId ->
+            synchronized(recentlySkippedIds) {
+                if (recentlySkippedIds.size >= 30) {
+                    recentlySkippedIds.firstOrNull()?.let { recentlySkippedIds.remove(it) }
+                }
+                recentlySkippedIds.add(skippedId)
+            }
+        }
         playbackStateHolder.nextSong()
     }
 

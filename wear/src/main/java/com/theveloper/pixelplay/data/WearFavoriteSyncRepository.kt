@@ -104,16 +104,17 @@ class WearFavoriteSyncRepository @Inject constructor(
     }
 
     suspend fun applyFavoriteSyncResponse(response: WearFavoriteSyncResponse) {
-        response.states.forEach { entry ->
-            val localSong = localSongDao.getSongById(entry.songId) ?: return@forEach
-            if (localSong.favoriteSyncPending && localSong.isFavorite != entry.isFavorite) {
+        // Keep batches below the SQLite bind limit. Repeated IDs need ordered acknowledgements.
+        response.states.chunked(500).forEach { batch ->
+            if (batch.distinctBy { it.songId }.size != batch.size) {
+                batch.forEach { entry ->
+                    localSongDao.applyPhoneFavorite(listOf(entry.songId), entry.isFavorite)
+                }
                 return@forEach
             }
-            localSongDao.updateFavoriteState(
-                songId = entry.songId,
-                isFavorite = entry.isFavorite,
-                favoriteSyncPending = false,
-            )
+            for ((favorite, ids) in batch.groupBy({ it.isFavorite }, { it.songId })) {
+                localSongDao.applyPhoneFavorite(ids, favorite)
+            }
         }
     }
 

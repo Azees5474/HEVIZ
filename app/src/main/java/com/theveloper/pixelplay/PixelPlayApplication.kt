@@ -31,6 +31,7 @@ import dagger.hilt.android.HiltAndroidApp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -88,10 +89,23 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
             private set
     }
 
+    @Volatile
+    private var coldStartHandled = false
+
     private val appLifecycleObserver = object : DefaultLifecycleObserver {
         override fun onStart(owner: LifecycleOwner) {
-            libraryStateHolder.get().restoreAfterTrimIfNeeded()
-            youTubeAccountManager.get().syncIfDue()
+            if (!coldStartHandled) {
+                coldStartHandled = true
+                startupScope.launch {
+                    delay(1_500L)
+                    youTubeAccountManager.get().syncIfDue()
+                }
+            } else {
+                libraryStateHolder.get().restoreAfterTrimIfNeeded()
+                startupScope.launch {
+                    youTubeAccountManager.get().syncIfDue()
+                }
+            }
         }
     }
 
@@ -102,13 +116,6 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
     override fun onCreate() {
         instance = this
         super.onCreate()
-        AppUpgradeGuard.run(this)
-
-        // Benchmark variant intentionally restarts/kills app process during tests.
-        // Avoid persisting those events as user-facing crash reports.
-        if (BuildConfig.BUILD_TYPE != "benchmark") {
-            CrashHandler.install(this)
-        }
 
         if (BuildConfig.DEBUG) {
             Timber.plant(Timber.DebugTree())
@@ -120,7 +127,7 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val channel = NotificationChannel(
                 NOTIFICATION_CHANNEL_ID,
-                "VYBE Music Playback",
+                "HEVIZ Music Playback",
                 NotificationManager.IMPORTANCE_LOW
             )
             val notificationManager = getSystemService(NotificationManager::class.java)
@@ -128,11 +135,15 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
         }
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(appLifecycleObserver)
-        UpdateCheckWorker.schedule(this)
-        advancedPerformanceDiagnosticsController.get().start(startupScope)
-        com.theveloper.pixelplay.data.diagnostics.AnrWatchdog.install()
 
+        // Defer non-critical disk I/O, diagnostics, and WorkManager scheduling off the cold-start main thread.
         startupScope.launch {
+            AppUpgradeGuard.run(this@PixelPlayApplication)
+            if (BuildConfig.BUILD_TYPE != "benchmark") {
+                CrashHandler.install(this@PixelPlayApplication)
+            }
+            advancedPerformanceDiagnosticsController.get().start(startupScope)
+            com.theveloper.pixelplay.data.diagnostics.AnrWatchdog.install()
             AlbumArtUtils.migrateLegacyCacheLocation(this@PixelPlayApplication)
             val savedLimit = runCatching {
                 userPreferencesRepository.get().albumArtCacheLimitMbFlow.first()
@@ -140,6 +151,8 @@ class PixelPlayApplication : Application(), ImageLoaderFactory, Configuration.Pr
             if (savedLimit != null) {
                 AlbumArtCacheManager.configuredCacheLimitMb = savedLimit.toLong()
             }
+            delay(1_500L)
+            UpdateCheckWorker.schedule(this@PixelPlayApplication)
         }
     }
 

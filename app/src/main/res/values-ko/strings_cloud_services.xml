@@ -177,7 +177,7 @@
     <string name="auth_gdrive_connect_subtitle">Google Drive에서 음악 파일을 직접 스트리밍합니다.</string>
     <string name="auth_gdrive_connect_title">Google Drive 연결</string>
     <string name="auth_gdrive_connected_toast">Google Drive 연결됨!</string>
-    <string name="auth_gdrive_create_action">\"VYBE Music\" 폴더 만들기</string>
+    <string name="auth_gdrive_create_action">\"HEVIZ Music\" 폴더 만들기</string>
     <string name="auth_gdrive_create_subtitle">여기에 음악을 저장할 새 폴더를 만듭니다</string>
     <string name="auth_gdrive_empty_msg">폴더가 비어 있습니다</string>
     <string name="auth_gdrive_open_cd">폴더 열기</string>

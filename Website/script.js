@@ -79,53 +79,6 @@
     document.querySelectorAll('.reveal').forEach((el) => el.classList.add('visible'));
   }
 
-  const screenData = {
-    home: {
-      eyebrow: 'Made for your VYBE',
-      title: 'Home',
-      description: 'Personalized discovery with Quick Picks, mixes and recommendations based on your listening.'
-    },
-    search: {
-      eyebrow: 'Fast discovery',
-      title: 'Search',
-      description: 'Find songs, albums, artists and releases quickly with a clean Material 3 discovery experience.'
-    },
-    player: {
-      eyebrow: 'Synced playback',
-      title: 'Player',
-      description: 'Immersive playback with synced lyrics, queue controls and a focused now-playing experience.'
-    }
-  };
-
-  const heroStage = document.querySelector('.hero-stage');
-  const phoneButtons = Array.from(document.querySelectorAll('.phone-button'));
-  const screenEyebrow = document.getElementById('screenEyebrow');
-  const screenTitle = document.getElementById('screenTitle');
-  const screenDescription = document.getElementById('screenDescription');
-
-  function setActiveScreen(id) {
-    if (!heroStage || !screenData[id]) return;
-    heroStage.dataset.active = id;
-    phoneButtons.forEach((button) => {
-      const active = button.dataset.screenId === id;
-      button.setAttribute('aria-pressed', String(active));
-    });
-    if (screenEyebrow) screenEyebrow.textContent = screenData[id].eyebrow;
-    if (screenTitle) screenTitle.textContent = screenData[id].title;
-    if (screenDescription) screenDescription.textContent = screenData[id].description;
-  }
-
-  if (heroStage && phoneButtons.length) {
-    setActiveScreen('search');
-    phoneButtons.forEach((button) => {
-      button.addEventListener('mouseenter', () => {
-        if (window.matchMedia('(hover: hover)').matches) setActiveScreen(button.dataset.screenId);
-      });
-      button.addEventListener('focus', () => setActiveScreen(button.dataset.screenId));
-      button.addEventListener('click', () => setActiveScreen(button.dataset.screenId));
-    });
-  }
-
   backToTop?.addEventListener('click', () => window.scrollTo({ top: 0, behavior: reduceMotion ? 'auto' : 'smooth' }));
   const toggleFab = () => {
     if (!backToTop) return;
@@ -136,13 +89,18 @@
   window.addEventListener('resize', toggleFab);
 
   const faqSearch = document.getElementById('faqSearch');
+  let faqTimer;
   faqSearch?.addEventListener('input', () => {
+    clearTimeout(faqTimer);
+    faqTimer = setTimeout(filterFaq, 120);
+  });
+  function filterFaq() {
     const term = faqSearch.value.trim().toLowerCase();
     document.querySelectorAll('.faq-item').forEach((item) => {
       const text = item.textContent.toLowerCase();
       item.hidden = !!term && !text.includes(term);
     });
-  });
+  }
 
   function humanSize(bytes) {
     if (!Number.isFinite(bytes)) return 'ARM64 APK';
@@ -196,21 +154,42 @@
     return blocks.join('');
   }
 
+  async function latestRelease() {
+    const key = 'vybe-release:' + releaseApi;
+    try {
+      const cached = JSON.parse(sessionStorage.getItem(key));
+      if (cached?.expires > Date.now() && cached.release) return cached.release;
+    } catch { /* Storage may be disabled. */ }
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const response = await fetch(releaseApi, {
+        headers: { Accept: 'application/vnd.github+json' },
+        signal: controller.signal
+      });
+      if (!response.ok) throw new Error(`GitHub API ${response.status}`);
+      const { tag_name, html_url, published_at, body, assets } = await response.json();
+      const release = {
+        tag_name, html_url, published_at, body,
+        assets: Array.isArray(assets) ? assets.map(({ name, size, browser_download_url }) =>
+          ({ name, size, browser_download_url })) : []
+      };
+      try {
+        sessionStorage.setItem(key, JSON.stringify({ expires: Date.now() + 60000, release }));
+      } catch { /* Cache writes are optional. */ }
+      return release;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function hydrateRelease() {
     const versionTargets = document.querySelectorAll('[data-version]');
     versionTargets.forEach((el) => { if (!el.textContent.trim()) el.textContent = defaultVersion; });
 
     try {
-      const controller = new AbortController();
-      const abortTimer = setTimeout(() => controller.abort(), 5000);
-      const response = await fetch(releaseApi, {
-        headers: { Accept: 'application/vnd.github+json' },
-        signal: controller.signal
-      });
-      clearTimeout(abortTimer);
-      if (!response.ok) throw new Error(`GitHub API ${response.status}`);
-      const release = await response.json();
-
+      const release = await latestRelease();
       const version = release.tag_name || defaultVersion;
       const assets = Array.isArray(release.assets) ? release.assets : [];
       const apkAsset = assets.find((asset) => /arm64|arm64-v8a/i.test(asset.name) && /\.apk$/i.test(asset.name)) || assets.find((asset) => /\.apk$/i.test(asset.name));
@@ -223,7 +202,7 @@
         el.textContent = version;
       });
       const assetName = document.getElementById('assetName');
-      if (assetName) assetName.textContent = apkAsset?.name || 'ARM64 APK';
+      if (assetName) assetName.textContent = (apkAsset?.name || 'ARM64 APK').replace(/^VYBE-/i, 'HEVIZ-');
       const apkSize = document.getElementById('apkSize');
       if (apkSize) apkSize.textContent = humanSize(apkAsset?.size);
       const releaseDate = document.getElementById('releaseDate');
@@ -272,7 +251,7 @@
 
   document.querySelectorAll('[data-download]').forEach((link) => {
     link.addEventListener('click', () => {
-      if (window.innerWidth <= 860) showToast('Opening latest VYBE release…');
+      if (window.innerWidth <= 860) showToast('Opening latest HEVIZ release…');
     });
   });
 })();

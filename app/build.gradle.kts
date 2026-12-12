@@ -180,6 +180,7 @@ android {
         create("benchmark") {
             initWith(getByName("release"))
             matchingFallbacks += listOf("release")
+            signingConfig = signingConfigs.getByName("debug")
             isDebuggable = false
         }
     }
@@ -218,7 +219,7 @@ android {
         language.enableSplit = true
     }
 }
-base.archivesName.set("VYBE-v${(project.findProperty("APP_VERSION_NAME") as? String) ?: "1.0.0"}")
+base.archivesName.set("HEVIZ-v${(project.findProperty("APP_VERSION_NAME") as? String) ?: "1.0.0"}")
 
 androidComponents {
     onVariants(selector().all()) { variant ->
@@ -337,7 +338,7 @@ dependencies {
     implementation(libs.converter.gson)
     implementation(libs.okhttp)
     implementation(libs.logging.interceptor)
-    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.26.2")
+    implementation("com.github.TeamNewPipe:NewPipeExtractor:v0.27.1")
     implementation(libs.gson)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.collections.immutable)

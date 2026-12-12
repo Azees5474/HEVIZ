@@ -85,9 +85,7 @@ class AccountsViewModel @Inject constructor(
                     current.remove(language)
                 }
             } else {
-                if (current.size < 3) {
-                    current.add(language)
-                }
+                current.add(language)
             }
             userPreferencesRepository.setPreferredLanguages(current)
         }

@@ -67,7 +67,7 @@ fun SpotifyMusicManagementSection(settingsViewModel: SettingsViewModel) {
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(
-                    "Paste a public Spotify playlist URL. VYBE will copy it once and match its songs to playable sources.",
+                    "Paste a public Spotify playlist URL. HEVIZ will copy it once and match its songs to playable sources.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )

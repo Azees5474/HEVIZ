@@ -335,6 +335,9 @@ class PlayerViewModelTest {
             socialReelAudioRecognizer = mockk(relaxed = true),
             playbackRecentCacheManager = mockk(relaxed = true),
             spectrumBus = mockk(relaxed = true),
+            unifiedRecommendationEngine = com.theveloper.pixelplay.data.recommendation.UnifiedRecommendationEngine(),
+            songLanguageDetector = com.theveloper.pixelplay.data.language.SongLanguageDetector(),
+            songLanguageCache = mockk(relaxed = true),
         )
     }
 

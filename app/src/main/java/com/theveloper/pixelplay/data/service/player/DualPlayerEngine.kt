@@ -238,6 +238,7 @@ class DualPlayerEngine @Inject constructor(
         // audible glitch right after the fade). This keeps offload enabled across crossfades.
         private const val POST_TRANSITION_OFFLOAD_GUARD_MS = 2_000L
         private const val STREAM_URL_SAFETY_MARGIN_MS = 2L * 60L * 1000L
+        private const val MAX_ONLINE_ERROR_RETRIES = 2
         private const val MAX_AUXILIARY_TIMELINE_ITEMS = 200
         private val LOCAL_MEDIA_SCHEMES = setOf("content", "file", "android.resource")
         private val REMOTE_MEDIA_SCHEMES = setOf("http", "https", "telegram", "netease", "qqmusic", "navidrome", "jellyfin", "gdrive", "yt", "saavn")
@@ -659,6 +660,14 @@ class DualPlayerEngine @Inject constructor(
                     }
                 }
                 Player.STATE_READY -> {
+                    playerA.currentMediaItem?.let { readyItem ->
+                        val readyKey = readyItem.mediaId.ifBlank {
+                            readyItem.localConfiguration?.uri?.toString().orEmpty()
+                        }
+                        if (readyKey.isNotEmpty()) {
+                            onlineErrorRetryCounts.remove(readyKey)
+                        }
+                    }
                     if (bufferingStartedAtMs > 0L) {
                         val prepareDurationMs = SystemClock.elapsedRealtime() - bufferingStartedAtMs
                         PerformanceMetrics.recordTiming(
@@ -690,7 +699,23 @@ class DualPlayerEngine @Inject constructor(
             val mediaId = currentItem?.mediaId.orEmpty()
             if (mediaId.startsWith("yt_") || uriString.startsWith("yt") || uriString.contains("googlevideo.com") ||
                 mediaId.startsWith("saavn_") || uriString.startsWith("saavn") || uriString.contains("saavn.dev") || uriString.contains("jiosaavn")) {
-                Timber.tag("DualPlayerEngine").w("Online playback error detected for $mediaId. Invalidating cache and retrying.")
+                val retryKey = mediaId.ifBlank { uriString }
+                val attempt = (onlineErrorRetryCounts[retryKey] ?: 0) + 1
+                if (attempt > MAX_ONLINE_ERROR_RETRIES) {
+                    Timber.tag("DualPlayerEngine").e(
+                        "Online playback error retry limit reached (%d) for %s; stopping recovery.",
+                        MAX_ONLINE_ERROR_RETRIES,
+                        retryKey
+                    )
+                    return
+                }
+                onlineErrorRetryCounts[retryKey] = attempt
+                Timber.tag("DualPlayerEngine").w(
+                    "Online playback error detected for %s (attempt %d/%d). Invalidating cache and retrying.",
+                    retryKey,
+                    attempt,
+                    MAX_ONLINE_ERROR_RETRIES
+                )
                 val isSaavn = mediaId.startsWith("saavn_") || uriString.startsWith("saavn")
                 val cleanId = when {
                     mediaId.startsWith("yt_") -> mediaId.removePrefix("yt_")
@@ -725,6 +750,13 @@ class DualPlayerEngine @Inject constructor(
                         )
                     )
                     if (!freshUrl.isNullOrBlank() && ::playerA.isInitialized && currentItem != null) {
+                        val activeItem = playerA.currentMediaItem
+                        val stillSameItem = activeItem != null &&
+                            (activeItem.mediaId == mediaId || activeItem.localConfiguration?.uri?.toString() == uriString)
+                        if (!stillSameItem) {
+                            Timber.tag("DualPlayerEngine").d("Skipping stale error recovery for %s; current item changed.", retryKey)
+                            return@launch
+                        }
                         val freshUri = Uri.parse(freshUrl)
                         if (isSaavn) {
                             cacheResolvedUri("saavn://$cleanId", freshUri)
@@ -747,6 +779,8 @@ class DualPlayerEngine @Inject constructor(
                         }
                         playerA.prepare()
                         playerA.play()
+                    } else {
+                        Timber.tag("DualPlayerEngine").w("Online error recovery failed to obtain fresh URL for %s", retryKey)
                     }
                 }
             }
@@ -883,6 +917,25 @@ class DualPlayerEngine @Inject constructor(
     private data class CachedResolvedUri(val uri: Uri, val expiresAtMs: Long)
 
     private val resolvedUriCache = LruCache<String, CachedResolvedUri>(100)
+    private val onlineErrorRetryCounts = java.util.concurrent.ConcurrentHashMap<String, Int>()
+
+    private fun isWebYouTubeStream(uri: Uri): Boolean {
+        val clientParam = uri.getQueryParameter("c")?.uppercase() ?: return false
+        return clientParam == "WEB" || clientParam == "WEB_REMIX" || clientParam == "MWEB"
+    }
+
+    private fun buildResolvedDataSpec(dataSpec: DataSpec, resolvedUri: Uri): DataSpec {
+        val builder = dataSpec.buildUpon().setUri(resolvedUri)
+        if (isWebYouTubeStream(resolvedUri)) {
+            builder.setHttpRequestHeaders(
+                dataSpec.httpRequestHeaders + mapOf(
+                    "Origin" to "https://music.youtube.com",
+                    "Referer" to "https://music.youtube.com/"
+                )
+            )
+        }
+        return builder.build()
+    }
 
     /**
      * googlevideo URLs embed their own `expire=<epoch seconds>` parameter and are bound to the IP
@@ -1280,7 +1333,7 @@ class DualPlayerEngine @Inject constructor(
                             val localUri = Uri.fromFile(localAudioCache)
                             return dataSpec.buildUpon().setUri(localUri).build()
                         }
-                        cachedResolvedUri(uriString)?.let { return dataSpec.buildUpon().setUri(it).build() }
+                        cachedResolvedUri(uriString)?.let { return buildResolvedDataSpec(dataSpec, it) }
                         val isSaavn = scheme == "saavn" || uriString.startsWith("saavn_")
                         val directUrl = onlineMusicRepository.resolvePlaybackUrlSync(cleanId, isSaavn)
                         if (!directUrl.isNullOrBlank()) {
@@ -1294,11 +1347,11 @@ class DualPlayerEngine @Inject constructor(
                                 cacheResolvedUri("yt://$cleanId", resolvedUri)
                             }
                             Timber.tag("DualPlayerEngine").d("resolveDataSpec: Resolved online stream dynamically for %s", cleanId)
-                            return dataSpec.buildUpon().setUri(resolvedUri).build()
+                            return buildResolvedDataSpec(dataSpec, resolvedUri)
                         }
                     }
                     if (!isOnlineMusic) {
-                        cachedResolvedUri(uriString)?.let { return dataSpec.buildUpon().setUri(it).build() }
+                        cachedResolvedUri(uriString)?.let { return buildResolvedDataSpec(dataSpec, it) }
                     }
                     Timber.tag("DualPlayerEngine").d("resolveDataSpec: Cache MISS for %s — using original URI", scheme)
                 }
@@ -1308,10 +1361,6 @@ class DualPlayerEngine @Inject constructor(
         
         val httpDataSourceFactory = androidx.media3.datasource.DefaultHttpDataSource.Factory()
             .setUserAgent("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36")
-            .setDefaultRequestProperties(mapOf(
-                "Origin" to "https://music.youtube.com",
-                "Referer" to "https://music.youtube.com/"
-            ))
             .setAllowCrossProtocolRedirects(true)
             .setConnectTimeoutMs(15_000)
             .setReadTimeoutMs(20_000)

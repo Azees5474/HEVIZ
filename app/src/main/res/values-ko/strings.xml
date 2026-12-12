@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">VYBE</string>
+    <string name="app_name">HEVIZ</string>
     <string name="app_tagline">뮤직 플레이어</string>
     <string name="app_name_change_title">앱 이름 변경</string>
-    <string name="app_name_change_message">Welcome to VYBE. Keep playing!</string>
+    <string name="app_name_change_message">Welcome to HEVIZ. Sing along. In sync.</string>
     <string name="app_name_change_do_not_show_again">다시 보지 않기</string>
 
     <!-- Navigation Bar Labels -->
@@ -34,7 +34,7 @@
     <string name="playstore_dialog_link_pending">Play 스토어 링크는 GitHub 설정을 통해 활성화됩니다.</string>
     <string name="playstore_dialog_title">VYBE를 이제 Google Play에서 만나보세요</string>
     <string name="playstore_dialog_body">정식 업데이트는 Google Play의 정식 채널을 이용해 주시고, 베타 빌드는 계속 유지됩니다.</string>
-    <string name="playstore_dialog_app_name">VYBE</string>
+    <string name="playstore_dialog_app_name">HEVIZ</string>
     <string name="playstore_dialog_release_announcement">출시 공지</string>
     <string name="playstore_dialog_coming_soon">출시 예정</string>
 

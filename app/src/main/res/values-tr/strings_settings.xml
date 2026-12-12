@@ -96,7 +96,7 @@
     <string name="lib_org_group_by_album_artist_subtitle">Ortak albümleri ana sanatçı altında göster</string>
     <string name="multi_artist_info_title">Çoklu Sanatçı Ayrıştırma Hakkında</string>
     <string name="multi_artist_info_body">
-        VYBE, sanatçı etiketlerini karakter sınırlayıcıları (/, ;, &amp;amp;) and kelime sınırlayıcıları (feat., ft., vs., x) kullanarak böler. 
+        HEVIZ, sanatçı etiketlerini karakter sınırlayıcıları (/, ;, &amp;amp;) and kelime sınırlayıcıları (feat., ft., vs., x) kullanarak böler. 
         Kelime sınırlayıcıları büyük/küçük harf duyarsız olarak eşleştirilir. \"Başlıktan Sanatçıları Çıkar\" özelliği, şarkı başlıklarındaki (feat. Sanatçı) gibi kalıpları algılar. 
         Karakter sınırlayıcılarını kaçış karakteri olarak kullanmak için ters eğik çizgi (\\) kullanılabilir.
     </string>
@@ -592,7 +592,7 @@
     <string name="settings_devcaps_report_copy">Kopyala</string>
     <string name="settings_devcaps_report_share">Paylaş</string>
     <string name="settings_devcaps_report_copied">Rapor panoya kopyalandı</string>
-    <string name="settings_devcaps_report_share_title">VYBE performans raporu</string>
+    <string name="settings_devcaps_report_share_title">HEVIZ performans raporu</string>
     <string name="settings_devcaps_advanced_diagnostics_title">Gelişmiş performans tanılama</string>
     <string name="settings_devcaps_advanced_diagnostics_description">Varsayılan olarak kapalıdır. Beta sorun giderme için kısa bir takılma zaman çizelgesi kaydeder.</string>
     <string name="settings_devcaps_advanced_diagnostics_expires">%1$s tarihine kadar aktif</string>
@@ -619,7 +619,7 @@
 
     <!-- About category -->
     <string name="about_screen_title">Hakkında</string>
-    <string name="about_app_name">VYBE</string>
+    <string name="about_app_name">HEVIZ</string>
     <string name="about_tagline">Topluluğuyla birlikte oluşturulan açık kaynaklı müzik çalar.</string>
     <string name="about_version_format">Sürüm v%1$s</string>
     <string name="about_signal_open_source">Açık kaynak</string>
@@ -627,7 +627,7 @@
     <string name="about_signal_material3">Etkileyici Material 3</string>
     <string name="about_no_contributors">Şu anda katkıda bulunan bulunamadı. Lütfen daha sonra tekrar deneyin.</string>
     <string name="about_maintainer_title">Sorumlu</string>
-    <string name="about_maintainer_subtitle">VYBE\'ın arkasındaki kişi.</string>
+    <string name="about_maintainer_subtitle">HEVIZ\'ın arkasındaki kişi.</string>
     <string name="about_spotlight_title">Topluluk odağı</string>
     <string name="about_spotlight_subtitle">Büyük etkisi olan iş birlikçileri için takdir.</string>
     <string name="about_contributors_section_title">Açık kaynak katkıda bulunanlar</string>

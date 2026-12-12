@@ -224,7 +224,7 @@ fun FileExplorerContent(
     }
     val loadingHint = remember(isPriming, isReady) {
         if (isPriming || !isReady) {
-            "This can take a moment while VYBE scans the available subfolders."
+            "This can take a moment while HEVIZ scans the available subfolders."
         } else {
             null
         }

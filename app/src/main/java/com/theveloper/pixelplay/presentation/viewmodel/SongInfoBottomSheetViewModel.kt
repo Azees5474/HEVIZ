@@ -211,7 +211,7 @@ class SongInfoBottomSheetViewModel @Inject constructor(
         } else if (isPrivateInAppDownload(song.path)) {
             SongLocationInfo(
                 label = "Storage",
-                value = "Available offline in VYBE",
+                value = "Available offline in HEVIZ",
                 isCloud = false,
             )
         } else {
@@ -270,7 +270,7 @@ class SongInfoBottomSheetViewModel @Inject constructor(
                 return@launch
             }
             if (!_isPixelPlayWatchAvailable.value) {
-                onComplete("No reachable watch with VYBE")
+                onComplete("No reachable watch with HEVIZ")
                 refreshWatchAvailability()
                 return@launch
             }

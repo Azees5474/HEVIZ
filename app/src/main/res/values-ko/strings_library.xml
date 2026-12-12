@@ -493,7 +493,7 @@
     <string name="playlist_view_model_share_failed">공유 실패: %1$s</string>
     <string name="playlist_view_model_none_to_export">내보낼 플레이리스트가 없습니다</string>
     <string name="playlist_view_model_export_failed">내보내기 실패: %1$s</string>
-    <string name="playlist_view_model_export_folder_display">Music/VYBE Exports</string>
+    <string name="playlist_view_model_export_folder_display">Music/HEVIZ Exports</string>
     <string name="playlist_view_model_ai_gemini_key_required">설정에서 Gemini API 키를 구성해 주세요.</string>
     <string name="playlist_view_model_restored_toast">플레이리스트 복원됨</string>
     <plurals name="playlist_view_model_sharing_message">

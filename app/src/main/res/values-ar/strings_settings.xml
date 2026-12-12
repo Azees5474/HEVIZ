@@ -218,7 +218,7 @@
     <string name="setcat_trigger_crash_title">إطلاق تعطل تجريبي</string>
     <string name="setcat_trigger_crash_subtitle">محاكاة تعطل مفاجئ للتطبيق لاختبار نظام تقارير الأخطاء.</string>
     <string name="setcat_application">التطبيق</string>
-    <string name="setcat_about_pixelplayer_title">حول VYBE</string>
+    <string name="setcat_about_pixelplayer_title">حول HEVIZ</string>
     <string name="setcat_about_pixelplayer_subtitle">إصدار التطبيق، الحقوق والمساهمين، والمزيد.</string>
 
     <string name="backup_summary_none">لم يتم اختيار أي قسم.</string>

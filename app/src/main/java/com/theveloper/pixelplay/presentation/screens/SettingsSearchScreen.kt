@@ -130,7 +130,7 @@ object SettingsSearchIndex {
         ),
         SettingSearchItem(
             title = "Artwork Cache",
-            description = "Control the real album-art cache limit used by VYBE",
+            description = "Control the real album-art cache limit used by HEVIZ",
             categoryName = "Library",
             route = Screen.SettingsCategory.createRoute(SettingsCategory.LIBRARY.id),
             keywords = listOf("cache", "artwork", "album art", "storage", "cleanup")
@@ -153,7 +153,7 @@ object SettingsSearchIndex {
         // Music management
         SettingSearchItem(
             title = "Import Spotify Playlist",
-            description = "Paste a Spotify playlist link to import and match tracks in VYBE",
+            description = "Paste a Spotify playlist link to import and match tracks in HEVIZ",
             categoryName = "Music Management",
             route = Screen.SettingsCategory.createRoute(SettingsCategory.LIBRARY.id),
             keywords = listOf("spotify", "import", "playlist", "spotify import", "importer", "convert playlist", "spotify playlist")
@@ -184,7 +184,7 @@ object SettingsSearchIndex {
 
         // About
         SettingSearchItem(
-            title = "About VYBE",
+            title = "About HEVIZ",
             description = "Version, Maintainer Anshdeep Singh, Open source licenses, GitHub",
             categoryName = "About",
             route = Screen.About.route,

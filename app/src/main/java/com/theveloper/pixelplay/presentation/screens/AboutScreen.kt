@@ -148,7 +148,7 @@ private val CoreMaintainer = Contributor(
     id = "anshdeepofficial1",
     displayName = "Anshdeep Singh",
     role = "Creator & Maintainer",
-    detail = "Lead developer and maintainer of VYBE.",
+    detail = "Lead developer and maintainer of the original VYBE codebase.",
     avatarUrl = "https://avatars.githubusercontent.com/anshdeepofficial1",
     iconRes = R.drawable.rounded_person_24,
     githubUrl = "https://github.com/anshdeepofficial1",
@@ -191,7 +191,7 @@ fun AboutScreen(
     val lazyListState = rememberLazyListState()
     val updateService = remember { GitHubUpdateService() }
     var updateStatus by remember {
-        mutableStateOf("Current build ${BuildConfig.VERSION_CODE} • Tap to check for a VYBE update")
+        mutableStateOf("Current build ${BuildConfig.VERSION_CODE} • Tap to check for a HEVIZ update")
     }
     var isCheckingUpdate by remember { mutableStateOf(false) }
     var availableUpdate by remember { mutableStateOf<GitHubReleaseUpdate?>(null) }
@@ -319,27 +319,27 @@ fun AboutScreen(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    SocialChip("Release Notes", "What's new", R.drawable.rounded_format_list_bulleted_24, "Open VYBE release notes", { navController.navigateSafely(Screen.Changelog.route) }, Modifier.weight(1f))
+                    SocialChip("Release Notes", "What's new", R.drawable.rounded_format_list_bulleted_24, "Open HEVIZ release notes", { navController.navigateSafely(Screen.Changelog.route) }, Modifier.weight(1f))
                     SocialChip(
                         if (isCheckingUpdate) "Checking…" else "Updates",
                         "Check latest",
                         R.drawable.rounded_download_24,
-                        "Check for a VYBE update",
+                        "Check for a HEVIZ update",
                         {
                             if (!isCheckingUpdate) coroutineScope.launch {
                                 isCheckingUpdate = true
-                                updateStatus = "Contacting the VYBE update service…"
+                                updateStatus = "Contacting the HEVIZ update service…"
                                 updateService.checkForUpdate(context, respectDismissal = false)
                                     .onSuccess { update ->
                                         availableUpdate = update
                                         if (update == null) {
                                             android.widget.Toast.makeText(
                                                 context,
-                                                "VYBE is fully up to date",
+                                                "HEVIZ is fully up to date",
                                                 android.widget.Toast.LENGTH_SHORT,
                                             ).show()
                                         }
-                                        updateStatus = if (update == null) "VYBE is up to date • Version $versionName (${BuildConfig.VERSION_CODE})" else "VYBE ${update.tagName} is available"
+                                        updateStatus = if (update == null) "HEVIZ is up to date • Version $versionName (${BuildConfig.VERSION_CODE})" else "HEVIZ ${update.tagName} is available"
                                     }
                                     .onFailure { error -> updateStatus = error.message ?: "Could not check for updates" }
                                 isCheckingUpdate = false
@@ -353,7 +353,7 @@ fun AboutScreen(
             item(key = "maintainer_title") {
                 AboutSectionHeader(
                     title = "Developer & Maintainer",
-                    subtitle = "The creator behind VYBE",
+                    subtitle = "The creator behind the original VYBE project",
                     modifier = Modifier.padding(top = 24.dp),
                 )
             }
@@ -399,7 +399,7 @@ fun AboutScreen(
             item(key = "support_title") {
                 AboutSectionHeader(
                     title = "Support the Developer",
-                    subtitle = "Optional ways to support continued VYBE development",
+                    subtitle = "Optional ways to support continued development",
                     modifier = Modifier.padding(top = 24.dp),
                 )
             }
@@ -456,7 +456,7 @@ fun AboutScreen(
                 val downloaded = downloadedUpdateFile
                 if (downloaded != null) {
                     if (!updateService.launchInstaller(context, downloaded)) {
-                        updateMessage = "Allow VYBE to install apps, then return and tap Install update again."
+                        updateMessage = "Allow HEVIZ to install apps, then return and tap Install update again."
                     }
                 } else if (!isUpdateDownloading) {
                     coroutineScope.launch {
@@ -498,7 +498,7 @@ fun AboutScreen(
     feedbackType?.let { type ->
         FeedbackDialog(type, onDismiss = { feedbackType = null }) { details ->
             val title = android.net.Uri.encode("${type.issuePrefix} ${details.lineSequence().firstOrNull().orEmpty().take(70)}")
-            val body = android.net.Uri.encode("${details.trim()}\n\nVYBE $versionName (${BuildConfig.VERSION_CODE})\nAndroid ${android.os.Build.VERSION.RELEASE}")
+            val body = android.net.Uri.encode("${details.trim()}\n\nHEVIZ $versionName (${BuildConfig.VERSION_CODE})\nAndroid ${android.os.Build.VERSION.RELEASE}")
             openUrl(context, "https://github.com/anshdeepofficial1/VYBE/issues/new?title=$title&body=$body")
             feedbackType = null
         }
@@ -554,21 +554,18 @@ private fun AboutHeroCard(
                         shape = CircleShape,
                         color = com.theveloper.pixelplay.ui.theme.vybeLogoBackgroundColor(),
                     ) {
-                        androidx.compose.foundation.Image(
-                            painter = painterResource(R.drawable.vybe_logo_foreground),
-                            contentDescription = null,
-                            colorFilter = ColorFilter.tint(
-                                com.theveloper.pixelplay.ui.theme.vybeLogoForegroundColor()
-                            ),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.padding(6.dp).size(40.dp),
-                        )
+                    androidx.compose.foundation.Image(
+                        painter = painterResource(R.drawable.vybe_logo_foreground),
+                        contentDescription = null,
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier.padding(6.dp).size(40.dp),
+                    )
                     }
 
                     Spacer(modifier = Modifier.width(14.dp))
 
                     Text(
-                        text = "VYBE",
+                        text = "HEVIZ",
                         style = MaterialTheme.typography.headlineMedium.copy(
                             fontFamily = com.theveloper.pixelplay.ui.theme.GoogleSansRounded,
                             fontWeight = FontWeight.Bold,
@@ -577,6 +574,14 @@ private fun AboutHeroCard(
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                 }
+
+                Spacer(modifier = Modifier.height(4.dp))
+
+                Text(
+                    text = "Havexa Studio • Sing along. In sync.",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
 
                 Spacer(modifier = Modifier.height(12.dp))
 

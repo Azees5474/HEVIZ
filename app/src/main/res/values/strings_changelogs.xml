@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string-array name="changelog_0106">
-        <item>Made the VYBE notification and media status-bar mark consistently white in light and dark modes.</item>
+        <item>Made the HEVIZ notification and media status-bar mark consistently white in light and dark modes.</item>
         <item>Bound streamed audio to exact provider IDs to prevent a different same-title song from playing.</item>
         <item>Fixed Library album and artist cards opening as unavailable even when their metadata and artwork were visible.</item>
     </string-array>
@@ -24,8 +24,8 @@
     </string-array>
     <string-array name="changelog_096">
         <item>Added Echo Music-style ambient recognition using a local Shazam DejaVu signature and in-app track resolution.</item>
-        <item>Recognition results now search and play inside VYBE instead of opening Google.</item>
-        <item>Kept Spotify authentication inside VYBE and refined the Recently Played layout.</item>
+        <item>Recognition results now search and play inside HEVIZ instead of opening Google.</item>
+        <item>Kept Spotify authentication inside HEVIZ and refined the Recently Played layout.</item>
     </string-array>
     <string-array name="changelog_094_added">
         <item>Added configurable song-recognition visibility, Bluetooth audio controls, custom update reminders, and developer support links.</item>
@@ -40,11 +40,11 @@
     </string-array>
     <string-array name="changelog_093_fixes">
         <item>Fixed AI provider matching and expanded update size, progress, and reminder information.</item>
-        <item>Standardized the VYBE notification icon across app notifications.</item>
+        <item>Standardized the HEVIZ notification icon across app notifications.</item>
     </string-array>
     <string-array name="changelog_091_added">
         <item>Added complete Quick Picks long-press actions for likes, downloads, queue, playlists, sharing, albums, and artists.</item>
-        <item>Added an apply-now or restart-later prompt when changing the VYBE logo mode.</item>
+        <item>Added an apply-now or restart-later prompt when changing the HEVIZ logo mode.</item>
     </string-array>
     <string-array name="changelog_091_improvements">
         <item>Refined the About, Home, splash, profile, and connected YouTube Music account presentation.</item>
@@ -55,12 +55,12 @@
         <item>Fixed logo appearance changes not offering an immediate application restart.</item>
     </string-array>
     <string-array name="changelog_087_added">
-        <item>Added selectable Light, Dark, and Dynamic VYBE logo modes.</item>
+        <item>Added selectable Light, Dark, and Dynamic HEVIZ logo modes.</item>
         <item>Added temporary mood playlists with optional saving and customizable mood colors.</item>
         <item>Added dedicated in-app bug report and feature suggestion forms.</item>
     </string-array>
     <string-array name="changelog_087_improvements">
-        <item>Applied the new VYBE logo across onboarding, Home, About, launcher, and media surfaces.</item>
+        <item>Applied the new HEVIZ logo across onboarding, Home, About, launcher, and media surfaces.</item>
         <item>Profile analytics now opens fully and focuses on listening statistics and habits.</item>
         <item>Changelog and update actions now use a compact side-by-side layout.</item>
     </string-array>
@@ -70,7 +70,7 @@
         <item>Removed obsolete Cloud, Local, All Songs, and Backup &amp; Restore entry points.</item>
     </string-array>
     <string-array name="changelog_0722_added">
-        <item>Voice Assistant Integration: You can now ask Google Assistant or Bixby to play a song on VYBE directly!</item>
+        <item>Voice Assistant Integration: You can now ask Google Assistant or Bixby to play a song on HEVIZ directly!</item>
     </string-array>
     <string-array name="changelog_0722_fixes">
         <item>Missing Metadata Fix: Fixed an issue where tracks sometimes displayed "Online Track" instead of their real title.</item>
@@ -126,12 +126,12 @@
     <string-array name="changelog_0711_fixes">
         <item>Artist pages now open immediately and progressively load original profiles, artwork, and full catalogues.</item>
         <item>Added a Storage &amp; cache dashboard with image cache, downloads, other app data, and total usage.</item>
-        <item>Added VYBE song links with direct in-app playback and a download fallback.</item>
+        <item>Added HEVIZ song links with direct in-app playback and a download fallback.</item>
         <item>Fixed online song duration metadata and protected private online and offline file paths.</item>
         <item>Improved update recovery for older databases and stale transient files.</item>
     </string-array>
     <string-array name="changelog_0710_fixes">
-        <item>Prevented legacy or damaged local databases from trapping VYBE in a startup crash loop.</item>
+        <item>Prevented legacy or damaged local databases from trapping HEVIZ in a startup crash loop.</item>
         <item>Added automatic recovery for corrupted app settings while preserving healthy user data.</item>
     </string-array>
 

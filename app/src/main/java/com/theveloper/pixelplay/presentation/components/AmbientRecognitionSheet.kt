@@ -145,7 +145,7 @@ fun AmbientRecognitionSheet(
                                     playerViewModel.showPlayer()
                                 },
                                 modifier = Modifier.fillMaxWidth().padding(horizontal = 32.dp),
-                            ) { Text("Play in VYBE") }
+                            ) { Text("Play in HEVIZ") }
                         }
                     } ?: Text("Matched, but no playable track was found.", color = MaterialTheme.colorScheme.error)
                 }

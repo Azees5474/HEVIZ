@@ -538,7 +538,10 @@ class UserPreferencesRepository @Inject constructor(
     }
 
     suspend fun setPreferredLanguages(languages: Set<String>) {
-        dataStore.edit { it[PreferencesKeys.PREFERRED_LANGUAGES] = languages.take(3).toSet() }
+        val sanitized = languages.map { it.trim() }.filter { it.isNotBlank() }.toSet()
+        if (sanitized.isNotEmpty()) {
+            dataStore.edit { it[PreferencesKeys.PREFERRED_LANGUAGES] = sanitized }
+        }
     }
 
     val initialSetupDoneFlow: Flow<Boolean> =

@@ -33,7 +33,8 @@ class OnlineStreamTimeoutTest {
             youTubeEngine = mockYouTubeEngine,
             saavnEngine = mockSaavnEngine,
             onlineSongCacheDao = mockDao,
-            userPreferencesRepository = mockUserPrefs
+            userPreferencesRepository = mockUserPrefs,
+            songLanguageCache = mockk(relaxed = true),
         )
     }
 

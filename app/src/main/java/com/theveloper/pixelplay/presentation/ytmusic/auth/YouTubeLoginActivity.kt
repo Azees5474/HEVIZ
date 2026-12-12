@@ -252,7 +252,7 @@ private fun YouTubeMusicLoginScreen(
                 )
                 Spacer(Modifier.height(10.dp))
                 Text(
-                    text = "VYBE uses your YouTube Music session only for your music profile, likes, history, and playlists. Search and playback remain available without signing in.",
+                    text = "HEVIZ uses your YouTube Music session only for your music profile, likes, history, and playlists. Search and playback remain available without signing in.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

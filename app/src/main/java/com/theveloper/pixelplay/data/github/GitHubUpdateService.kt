@@ -63,7 +63,7 @@ class GitHubUpdateService {
                 )
                 val response = connection.useResponse()
                 if (response.code == HttpURLConnection.HTTP_NOT_FOUND) return@runCatching null
-                check(response.code in 200..299) { "VYBE update check failed (${response.code})" }
+                check(response.code in 200..299) { "HEVIZ update check failed (${response.code})" }
 
                 val release = JSONObject(response.body)
                 if (release.optBoolean("draft") || release.optBoolean("prerelease")) return@runCatching null
@@ -111,7 +111,7 @@ class GitHubUpdateService {
 
                 GitHubReleaseUpdate(
                     tagName = tag,
-                    title = release.optString("name").ifBlank { "VYBE $tag" },
+                    title = release.optString("name").ifBlank { "HEVIZ $tag" },
                     notes = releaseNotes.take(MAX_NOTES_LENGTH),
                     versionCode = releaseVersionCode,
                     apkName = selected.first,
@@ -130,7 +130,7 @@ class GitHubUpdateService {
         if (update.versionCode != null && update.versionCode <= installedVersionCode(context)) {
             dismiss(context, update)
             return@withContext Result.failure(
-                IllegalStateException("VYBE is already fully up to date")
+                IllegalStateException("HEVIZ is already fully up to date")
             )
         }
         
@@ -141,7 +141,7 @@ class GitHubUpdateService {
                 "Update Download Progress",
                 NotificationManager.IMPORTANCE_LOW
             ).apply {
-                description = "Shows silent progress while downloading VYBE updates"
+                description = "Shows silent progress while downloading HEVIZ updates"
                 enableLights(false)
                 enableVibration(false)
                 setSound(null, null)
@@ -159,7 +159,7 @@ class GitHubUpdateService {
         }
         val builder = NotificationCompat.Builder(context, progressChannelId)
             .setSmallIcon(R.drawable.monochrome_player)
-            .setContentTitle("Downloading VYBE Update")
+            .setContentTitle("Downloading HEVIZ Update")
             .setContentText(initialText)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
@@ -261,7 +261,7 @@ class GitHubUpdateService {
                 val completeNotification = NotificationCompat.Builder(context, completeChannelId)
                     .setSmallIcon(R.drawable.monochrome_player)
                     .setContentTitle("Update ready to install")
-                    .setContentText("VYBE ${update.tagName} is ready. Tap to install.")
+                    .setContentText("HEVIZ ${update.tagName} is ready. Tap to install.")
                     .setContentIntent(pendingInstall)
                     .setAutoCancel(true)
                     .setPriority(NotificationCompat.PRIORITY_DEFAULT)
@@ -293,21 +293,21 @@ class GitHubUpdateService {
         @Suppress("DEPRECATION")
         val archive = context.packageManager.getPackageArchiveInfo(apk.absolutePath, flags)
             ?: error("Android could not read the downloaded update")
-        check(archive.packageName == context.packageName) { "Update package does not match VYBE" }
+        check(archive.packageName == context.packageName) { "Update package does not match HEVIZ" }
         val archiveCode = PackageInfoCompat.getLongVersionCode(archive)
         val installedCode = installedVersionCode(context)
         val archiveName = archive.versionName.orEmpty()
         val installedName = installedVersionName(context).orEmpty()
         val isNewer = archiveCode > installedCode || (archiveCode >= installedCode && (isNewerVersion(archiveName, installedName) || archiveName != installedName))
         check(isNewer) {
-            "Downloaded update is not newer than the installed VYBE version"
+            "Downloaded update is not newer than the installed HEVIZ version"
         }
         @Suppress("DEPRECATION")
         val installed = context.packageManager.getPackageInfo(context.packageName, flags)
         val installedSigners = signerDigests(installed)
         val archiveSigners = signerDigests(archive)
         check(installedSigners.isNotEmpty() && installedSigners == archiveSigners) {
-            "Update signature does not match the installed VYBE app"
+            "Update signature does not match the installed HEVIZ app"
         }
     }
 
@@ -428,12 +428,12 @@ class GitHubUpdateService {
             setRequestProperty("Pragma", "no-cache")
         }.useResponse()
         if (response.code == HttpURLConnection.HTTP_NOT_FOUND) return ManifestLookup(false, null)
-        check(response.code in 200..299) { "VYBE update manifest failed (${response.code})" }
+        check(response.code in 200..299) { "HEVIZ update manifest failed (${response.code})" }
 
         val manifest = JSONObject(response.body)
-        check(manifest.optInt("schemaVersion", 0) == 1) { "Unsupported VYBE update manifest" }
+        check(manifest.optInt("schemaVersion", 0) == 1) { "Unsupported HEVIZ update manifest" }
         check(manifest.optString("packageName") == context.packageName) {
-            "Update manifest package does not match VYBE"
+            "Update manifest package does not match HEVIZ"
         }
         val remoteCode = manifest.optLong("versionCode", -1L)
         check(remoteCode > 0L) { "Update manifest has no valid Android version code" }
@@ -473,7 +473,7 @@ class GitHubUpdateService {
             available = true,
             update = GitHubReleaseUpdate(
                 tagName = tag,
-                title = manifest.optString("title").ifBlank { "VYBE $tag" },
+                title = manifest.optString("title").ifBlank { "HEVIZ $tag" },
                 notes = manifest.optString("notes").trim().take(MAX_NOTES_LENGTH),
                 versionCode = remoteCode,
                 apkName = selected.optString("name"),
@@ -566,7 +566,7 @@ class GitHubUpdateService {
     private fun safeFileName(value: String): String = value
         .replace(Regex("[^A-Za-z0-9._-]"), "_")
         .takeIf { it.endsWith(".apk", ignoreCase = true) }
-        ?: "VYBE-update.apk"
+        ?: "HEVIZ-update.apk"
 
     private fun fileSha256(file: File): String {
         val digest = MessageDigest.getInstance("SHA-256")

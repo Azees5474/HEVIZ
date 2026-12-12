@@ -34,6 +34,7 @@ import org.json.JSONObject
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -1215,25 +1216,30 @@ class YouTubeMusicEngine @Inject constructor(
             PIPED_INSTANCES.forEach { base -> add("Piped($base)" to { resolveViaPiped(cleanId, base) }) }
             INVIDIOUS_INSTANCES.forEach { base -> add("Invidious($base)" to { resolveViaInvidious(cleanId, base) }) }
         }
+        val remainingTasks = AtomicInteger(
+            preferredResolvers.size + if (fallbackResolvers.isNotEmpty()) 1 else 0
+        )
+        val markTaskDone = {
+            if (remainingTasks.decrementAndGet() == 0) {
+                winner.close()
+            }
+        }
 
         val startRace: (List<Pair<String, () -> String?>>) -> Unit = { resolvers ->
             resolvers.forEach { (name, resolver) ->
                 workers += streamResolveScope.launch {
-                    val startedAt = System.currentTimeMillis()
-                    val candidate = runCatching { resolver() }.getOrNull()
-                    val took = System.currentTimeMillis() - startedAt
-                    // A URL is only a win if it is actually servable. Several clients (notably
-                    // IOS) hand out a well-formed googlevideo URL that answers HTTP 403 for the
-                    // very session that requested it, and trusting one is far worse than being
-                    // slow: the player accepts it, gets a 403, invalidates, re-resolves, is handed
-                    // the same unusable URL again and loops forever without ever producing sound.
-                    // One cheap ranged probe keeps a dead-but-fast resolver from poisoning the
-                    // winner slot that a slower but working resolver would have taken.
-                    if (!candidate.isNullOrBlank() && isServableAudioUrl(candidate)) {
-                        Log.d(TAG, "Stream race: $name WON $cleanId in ${took}ms (race+${System.currentTimeMillis() - raceStart}ms)")
-                        winner.trySend(candidate)
-                    } else {
-                        Log.d(TAG, "Stream race: $name miss for $cleanId after ${took}ms")
+                    try {
+                        val startedAt = System.currentTimeMillis()
+                        val candidate = runCatching { resolver() }.getOrNull()
+                        val took = System.currentTimeMillis() - startedAt
+                        if (!candidate.isNullOrBlank() && isServableAudioUrl(candidate)) {
+                            Log.d(TAG, "Stream race: $name WON $cleanId in ${took}ms (race+${System.currentTimeMillis() - raceStart}ms)")
+                            winner.trySend(candidate)
+                        } else {
+                            Log.d(TAG, "Stream race: $name miss for $cleanId after ${took}ms")
+                        }
+                    } finally {
+                        markTaskDone()
                     }
                 }
             }
@@ -1242,14 +1248,20 @@ class YouTubeMusicEngine @Inject constructor(
         startRace(preferredResolvers)
         if (fallbackResolvers.isNotEmpty()) {
             launch {
-                if (preferredGraceMs > 0L) delay(preferredGraceMs)
-                startRace(fallbackResolvers)
+                try {
+                    if (preferredGraceMs > 0L) delay(preferredGraceMs)
+                    remainingTasks.addAndGet(fallbackResolvers.size)
+                    startRace(fallbackResolvers)
+                } finally {
+                    markTaskDone()
+                }
             }
         }
 
         try {
-            withTimeoutOrNull(overallTimeoutMs) { winner.receive() }
-                ?.also { cacheStreamUrl(cleanId, it) }
+            withTimeoutOrNull(overallTimeoutMs) {
+                runCatching { winner.receive() }.getOrNull()
+            }?.also { cacheStreamUrl(cleanId, it) }
         } finally {
             coroutineContext.cancelChildren()
             workers.forEach { it.cancel() }
@@ -1271,18 +1283,25 @@ class YouTubeMusicEngine @Inject constructor(
      * same URL both with and without `Range`, so a ranged probe was validating URLs that were
      * guaranteed to fail in the player.
      */
+    private fun isWebClientStreamUrl(url: String): Boolean {
+        val clientParam = url.toHttpUrlOrNull()?.queryParameter("c")?.uppercase() ?: return false
+        return clientParam == "WEB" || clientParam == "WEB_REMIX" || clientParam == "MWEB"
+    }
+
     private fun isServableAudioUrl(url: String): Boolean {
         return try {
-            val request = Request.Builder()
+            val requestBuilder = Request.Builder()
                 .url(url)
-                .header("Origin", "https://music.youtube.com")
-                .header("Referer", "https://music.youtube.com/")
                 .header(
                     "User-Agent",
                     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
                 )
-                .build()
-            streamResolveClient.newCall(request).execute().use { response ->
+            if (isWebClientStreamUrl(url)) {
+                requestBuilder
+                    .header("Origin", "https://music.youtube.com")
+                    .header("Referer", "https://music.youtube.com/")
+            }
+            streamResolveClient.newCall(requestBuilder.build()).execute().use { response ->
                 response.isSuccessful
             }
         } catch (e: Exception) {
@@ -1296,6 +1315,7 @@ class YouTubeMusicEngine @Inject constructor(
                 put("clientName", "IOS")
                 put("clientVersion", "20.10.4")
                 put("deviceModel", "iPhone16,2")
+                put("visitorData", visitorData)
             }))
             put("videoId", videoId)
             put("contentCheckOk", true)
@@ -1304,6 +1324,8 @@ class YouTubeMusicEngine @Inject constructor(
         val request = Request.Builder()
             .url("$INNERTUBE_MAIN_BASE/player?prettyPrint=false")
             .post(payload.toString().toRequestBody(JSON_MEDIA_TYPE))
+            .header("User-Agent", "com.google.ios.youtube/20.10.4 (iPhone16,2; U; CPU iOS 18_3_2 like Mac OS X)")
+            .header("X-Goog-Visitor-Id", visitorData)
             .build()
         streamResolveClient.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return@use null
@@ -1339,11 +1361,12 @@ class YouTubeMusicEngine @Inject constructor(
                 .header("X-Goog-Visitor-Id", visitorData)
                 .build()
 
-            val response = streamResolveClient.newCall(request).execute()
-            if (response.isSuccessful) {
-                val json = JSONObject(response.body?.string().orEmpty())
-                extractAudioUrlFromStreamingData(json.optJSONObject("streamingData"))
-            } else null
+            streamResolveClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val json = JSONObject(response.body?.string().orEmpty())
+                    extractAudioUrlFromStreamingData(json.optJSONObject("streamingData"))
+                } else null
+            }
         } catch (e: Exception) {
             null
         }
@@ -1376,11 +1399,12 @@ class YouTubeMusicEngine @Inject constructor(
                 .header("X-Goog-Visitor-Id", visitorData)
                 .build()
 
-            val response = streamResolveClient.newCall(request).execute()
-            if (response.isSuccessful) {
-                val json = JSONObject(response.body?.string().orEmpty())
-                extractAudioUrlFromStreamingData(json.optJSONObject("streamingData"))
-            } else null
+            streamResolveClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val json = JSONObject(response.body?.string().orEmpty())
+                    extractAudioUrlFromStreamingData(json.optJSONObject("streamingData"))
+                } else null
+            }
         } catch (e: Exception) {
             null
         }
@@ -1393,24 +1417,25 @@ class YouTubeMusicEngine @Inject constructor(
                 .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
                 .build()
 
-            val response = streamResolveClient.newCall(request).execute()
-            if (response.isSuccessful) {
-                val body = JSONObject(response.body?.string().orEmpty())
-                val audioStreams = body.optJSONArray("audioStreams") ?: return null
-                var bestUrl: String? = null
-                var bestScore = Long.MIN_VALUE
-                for (i in 0 until audioStreams.length()) {
-                    val stream = audioStreams.getJSONObject(i)
-                    val bitrate = stream.optInt("bitrate", 0)
-                    val url = stream.optString("url")
-                    val score = audioStreamScore(bitrate, stream.optString("mimeType", stream.optString("format")))
-                    if (url.isNotBlank() && score > bestScore) {
-                        bestScore = score
-                        bestUrl = url
+            streamResolveClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = JSONObject(response.body?.string().orEmpty())
+                    val audioStreams = body.optJSONArray("audioStreams") ?: return@use null
+                    var bestUrl: String? = null
+                    var bestScore = Long.MIN_VALUE
+                    for (i in 0 until audioStreams.length()) {
+                        val stream = audioStreams.getJSONObject(i)
+                        val bitrate = stream.optInt("bitrate", 0)
+                        val url = stream.optString("url")
+                        val score = audioStreamScore(bitrate, stream.optString("mimeType", stream.optString("format")))
+                        if (url.isNotBlank() && score > bestScore) {
+                            bestScore = score
+                            bestUrl = url
+                        }
                     }
-                }
-                bestUrl
-            } else null
+                    bestUrl
+                } else null
+            }
         } catch (e: Exception) {
             null
         }
@@ -1423,27 +1448,28 @@ class YouTubeMusicEngine @Inject constructor(
                 .header("User-Agent", "Mozilla/5.0")
                 .build()
 
-            val response = streamResolveClient.newCall(request).execute()
-            if (response.isSuccessful) {
-                val body = JSONObject(response.body?.string().orEmpty())
-                val adaptiveFormats = body.optJSONArray("adaptiveFormats") ?: return null
-                var bestUrl: String? = null
-                var bestScore = Long.MIN_VALUE
-                for (i in 0 until adaptiveFormats.length()) {
-                    val stream = adaptiveFormats.getJSONObject(i)
-                    val type = stream.optString("type", "")
-                    if (type.startsWith("audio/")) {
-                        val bitrate = stream.optInt("bitrate", 0)
-                        val url = stream.optString("url")
-                        val score = audioStreamScore(bitrate, type)
-                        if (url.isNotBlank() && score > bestScore) {
-                            bestScore = score
-                            bestUrl = url
+            streamResolveClient.newCall(request).execute().use { response ->
+                if (response.isSuccessful) {
+                    val body = JSONObject(response.body?.string().orEmpty())
+                    val adaptiveFormats = body.optJSONArray("adaptiveFormats") ?: return@use null
+                    var bestUrl: String? = null
+                    var bestScore = Long.MIN_VALUE
+                    for (i in 0 until adaptiveFormats.length()) {
+                        val stream = adaptiveFormats.getJSONObject(i)
+                        val type = stream.optString("type", "")
+                        if (type.startsWith("audio/")) {
+                            val bitrate = stream.optInt("bitrate", 0)
+                            val url = stream.optString("url")
+                            val score = audioStreamScore(bitrate, type)
+                            if (url.isNotBlank() && score > bestScore) {
+                                bestScore = score
+                                bestUrl = url
+                            }
                         }
                     }
-                }
-                bestUrl
-            } else null
+                    bestUrl
+                } else null
+            }
         } catch (e: Exception) {
             null
         }
